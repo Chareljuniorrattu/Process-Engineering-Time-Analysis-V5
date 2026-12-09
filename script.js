@@ -797,4 +797,312 @@ document.addEventListener('click', (e) => {
   }
 
   // Klik object lain = reset selection ke object ini saja
-  const wasOtherSelected = selectedObjIds.length > 0 && !selectedObjIds.includes(id
+  const wasOtherSelected = selectedObjIds.length > 0 && !selectedObjIds.includes(id);
+  selectedObjIds = [id];
+  selectedObjId = id;
+  updateSelectionVisuals();
+  handleTap(obj);
+});
+
+document.addEventListener('dblclick', (e) => {
+  if (!(e.target instanceof Element)) return;
+  const obj = e.target.closest('.layout-object');
+  if (!obj) return;
+  if (e.target.classList.contains('resize-handle')) return;
+  if (isDragJustHappened) return;
+  const item = layoutItems.find(i => String(i.id) === String(obj.dataset.id));
+  if (item && (item.locked || item.groupLocked)) return;
+  enterEditMode(obj.dataset.id);
+});
+
+// ============================================================
+// RESIZE OBJECT
+// ============================================================
+let resizeActive = null;
+let resizeStartX = 0, resizeStartY = 0;
+let resizeStartW = 0, resizeStartH = 0;
+
+function startResizeMouse(e) {
+  e.stopPropagation();
+  const el = e.currentTarget.parentElement;
+  const item = layoutItems.find(i => String(i.id) === String(el.dataset.id));
+  if (item && (item.locked || item.groupLocked)) return;
+  resizeActive = el;
+  resizeStartX = e.clientX;
+  resizeStartY = e.clientY;
+  resizeStartW = parseInt(el.style.width) || 60;
+  resizeStartH = parseInt(el.style.height) || 60;
+  document.addEventListener('mousemove', onResizeMouse);
+  document.addEventListener('mouseup', endResizeMouse);
+  e.preventDefault();
+}
+
+function startResizeTouch(e) {
+  e.stopPropagation();
+  const el = e.currentTarget.parentElement;
+  const item = layoutItems.find(i => String(i.id) === String(el.dataset.id));
+  if (item && (item.locked || item.groupLocked)) return;
+  const touch = e.touches[0];
+  resizeActive = el;
+  resizeStartX = touch.clientX;
+  resizeStartY = touch.clientY;
+  resizeStartW = parseInt(el.style.width) || 60;
+  resizeStartH = parseInt(el.style.height) || 60;
+  document.addEventListener('touchmove', onResizeTouch, { passive: false });
+  document.addEventListener('touchend', endResizeTouch);
+  document.addEventListener('touchcancel', endResizeTouch);
+  e.preventDefault();
+}
+
+function onResizeMouse(e) { if (!resizeActive) return; applyResize(e.clientX, e.clientY); }
+function onResizeTouch(e) { if (!resizeActive) return; applyResize(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }
+
+function applyResize(cx, cy) {
+  const dx = cx - resizeStartX, dy = cy - resizeStartY;
+  const newW = Math.max(30, resizeStartW + dx);
+  const newH = Math.max(30, resizeStartH + dy);
+  resizeActive.style.width = newW + 'px';
+  resizeActive.style.height = newH + 'px';
+}
+
+function endResizeMouse() {
+  if (resizeActive) {
+    const id = resizeActive.dataset.id;
+    const item = layoutItems.find(i => String(i.id) === String(id));
+    if (item) {
+      item.width = parseInt(resizeActive.style.width) || 60;
+      item.height = parseInt(resizeActive.style.height) || 60;
+      saveToStorage();
+      pushHistory();
+    }
+  }
+  resizeActive = null;
+  document.removeEventListener('mousemove', onResizeMouse);
+  document.removeEventListener('mouseup', endResizeMouse);
+}
+
+function endResizeTouch() {
+  if (resizeActive) {
+    const id = resizeActive.dataset.id;
+    const item = layoutItems.find(i => String(i.id) === String(id));
+    if (item) {
+      item.width = parseInt(resizeActive.style.width) || 60;
+      item.height = parseInt(resizeActive.style.height) || 60;
+      saveToStorage();
+      pushHistory();
+    }
+  }
+  resizeActive = null;
+  document.removeEventListener('touchmove', onResizeTouch);
+  document.removeEventListener('touchend', endResizeTouch);
+  document.removeEventListener('touchcancel', endResizeTouch);
+}
+
+// ============================================================
+// EDIT MODE
+// ============================================================
+function enterEditMode(id) {
+  const item = layoutItems.find(i => String(i.id) === String(id));
+  if (!item) return;
+  if (item.type === 'op' || item.type === 'qc') return;
+  if (item.locked || item.groupLocked) return;
+  editModeObjId = id;
+  document.querySelectorAll('.layout-object').forEach(el => {
+    el.classList.toggle('edit-mode', String(el.dataset.id) === String(id));
+  });
+}
+function exitEditMode() {
+  editModeObjId = null;
+  document.querySelectorAll('.layout-object').forEach(el => el.classList.remove('edit-mode'));
+}
+
+// ============================================================
+// LOCK & GROUP
+// ============================================================
+function lockSelected() {
+  if (selectedObjIds.length === 0) return;
+  selectedObjIds.forEach(id => {
+    const it = layoutItems.find(i => String(i.id) === String(id));
+    if (it) it.locked = true;
+  });
+  saveToStorage(); renderLayout(); pushHistory();
+}
+function unlockSelected() {
+  if (selectedObjIds.length === 0) return;
+  selectedObjIds.forEach(id => {
+    const it = layoutItems.find(i => String(i.id) === String(id));
+    if (it) { it.locked = false; it.groupLocked = false; }
+  });
+  saveToStorage(); renderLayout(); pushHistory();
+}
+function groupSelected() {
+  if (selectedObjIds.length < 2) return;
+  const groupId = 'G' + groupCounter++;
+  selectedObjIds.forEach(id => {
+    const it = layoutItems.find(i => String(i.id) === String(id));
+    if (it) it.groupId = groupId;
+  });
+  saveToStorage(); renderLayout(); pushHistory();
+}
+function ungroupSelected() {
+  if (selectedObjIds.length === 0) return;
+  selectedObjIds.forEach(id => {
+    const it = layoutItems.find(i => String(i.id) === String(id));
+    if (it) { delete it.groupId; delete it.groupLocked; }
+  });
+  saveToStorage(); renderLayout(); pushHistory();
+}
+function deleteSelected() {
+  if (selectedObjIds.length === 0) return;
+  if (!confirm('Hapus ' + selectedObjIds.length + ' object terpilih?')) return;
+  layoutItems = layoutItems.filter(i => !selectedObjIds.includes(String(i.id)) || i.locked);
+  clearSelection();
+  saveToStorage(); renderLayout(); pushHistory();
+}
+
+// ============================================================
+// SETTING POPUP
+// ============================================================
+const settingPopup = document.getElementById('settingPopup');
+const popHeader = document.getElementById('popHeader');
+const popTitle = document.getElementById('popTitle');
+const popBody = document.getElementById('popBody');
+const popActions = document.getElementById('popActions');
+let popupOpenForId = null;
+
+function openSettingPopup(id) {
+  const item = layoutItems.find(i => String(i.id) === String(id));
+  if (!item) return;
+  popupOpenForId = id;
+
+  const typeNames = { meja:'Meja', chute:'Chute', palet:'Palet', conveyor:'Conveyor', op:'Operator', qc:'Quality Control', panah:'Panah', strapping:'Mesin Strapping', laser:'Mesin Laser Marking', txt:'TXT Note' };
+  popTitle.textContent = '⚙ ' + (typeNames[item.type] || item.type);
+
+  let bodyHTML = '';
+  let actionsHTML = '';
+
+  if (item.locked || item.groupLocked) {
+    bodyHTML = `<div class="pop-status-indicator pop-status-locked">🔒 OBJECT TERKUNCI</div>
+      <div class="pop-info">Buka kunci untuk mengedit</div>`;
+    actionsHTML = `<button class="pop-btn-unlock" onclick="popUnlock()">🔓 Buka Kunci</button>
+      <button class="pop-btn-close" onclick="closeSettingPopup()">Tutup</button>`;
+    popBody.innerHTML = bodyHTML;
+    popActions.innerHTML = actionsHTML;
+    settingPopup.classList.add('show');
+    positionPopup();
+    return;
+  }
+
+  if (item.type === 'conveyor') {
+    const isOn = item.animating !== false;
+    bodyHTML = `
+      <div class="pop-status-indicator ${isOn ? 'pop-status-on' : 'pop-status-off'}" id="popStatusBadge">${isOn ? '● CONVEYOR AKTIF' : '■ CONVEYOR MATI'}</div>
+      <div class="pop-row"><label>Conveyor Aktif</label><input type="checkbox" id="popAnim" ${isOn ? 'checked' : ''}></div>
+      <div class="pop-row"><label>Kecepatan (m/s)</label><input type="number" id="popSpeed" step="0.1" min="0.1" max="5" value="${item.speed || 0.5}"></div>
+      <div class="pop-info">Panjang: ${item.width}px · Lebar: ${item.height}px</div>`;
+    actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>
+      <button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+  } else if (item.type === 'op' || item.type === 'qc') {
+    bodyHTML = `<div class="pop-info">Station: ${item.station || '-'}</div>
+      <div class="pop-info">Max Time: ${item.maxTime ? parseFloat(item.maxTime).toFixed(2) : '-'}s</div>
+      <div class="pop-info">Drag untuk pindah posisi</div>`;
+    actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>`;
+  } else if (item.type === 'txt') {
+    bodyHTML = `
+      <div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Teks Catatan</label>
+      <textarea class="pop-textarea" id="popTxtText">${escapeHtml(item.text || '')}</textarea></div>
+      <div class="pop-row"><label>Ukuran Font</label><input type="number" id="popTxtFontSize" min="8" max="48" value="${item.fontSize || 14}"></div>
+      <div class="pop-row"><label>Warna Font</label><input type="color" id="popTxtFontColor" value="${item.fontColor || '#78350f'}"></div>
+      <div class="pop-row"><label>Warna Background</label><input type="color" id="popTxtBgColor" value="${item.bgColor || '#fef3c7'}"></div>
+      <div class="pop-row"><label>Font Family</label>
+        <select id="popTxtFontFamily">
+          <option value="Arial" ${(item.fontFamily||'Arial')==='Arial'?'selected':''}>Arial</option>
+          <option value="Times New Roman" ${item.fontFamily==='Times New Roman'?'selected':''}>Times New Roman</option>
+          <option value="Courier New" ${item.fontFamily==='Courier New'?'selected':''}>Courier New</option>
+        </select></div>`;
+    actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>
+      <button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+  } else {
+    bodyHTML = `<div class="pop-info">Lebar: ${item.width}px · Tinggi: ${item.height}px</div>
+      <div class="pop-info">Rotasi: ${item.rotation || 0}°</div>`;
+    actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>
+      <button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+  }
+
+  popBody.innerHTML = bodyHTML;
+  popActions.innerHTML = actionsHTML;
+
+  const speedInput = document.getElementById('popSpeed');
+  if (speedInput) speedInput.addEventListener('input', () => {
+    const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+    if (it) { it.speed = Math.max(0.1, Math.min(5, parseFloat(speedInput.value) || 0.5)); saveToStorage(); applyConveyorState(it); }
+  });
+  const animInput = document.getElementById('popAnim');
+  if (animInput) animInput.addEventListener('change', () => {
+    const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+    if (it) {
+      it.animating = animInput.checked; saveToStorage(); applyConveyorState(it);
+      const badge = document.getElementById('popStatusBadge');
+      if (badge) {
+        if (animInput.checked) { badge.className='pop-status-indicator pop-status-on'; badge.textContent='● CONVEYOR AKTIF'; }
+        else { badge.className='pop-status-indicator pop-status-off'; badge.textContent='■ CONVEYOR MATI'; }
+      }
+    }
+  });
+  const txtText = document.getElementById('popTxtText');
+  if (txtText) txtText.addEventListener('input', () => {
+    const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+    if (it) { it.text = txtText.value; saveToStorage(); renderLayout(); }
+  });
+  ['popTxtFontSize','popTxtFontColor','popTxtBgColor','popTxtFontFamily'].forEach(eid => {
+    const el = document.getElementById(eid);
+    if (el) el.addEventListener('input', () => {
+      const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+      if (!it) return;
+      if (eid==='popTxtFontSize') it.fontSize = Math.max(8, Math.min(48, parseInt(el.value)||14));
+      if (eid==='popTxtFontColor') it.fontColor = el.value;
+      if (eid==='popTxtBgColor') it.bgColor = el.value;
+      if (eid==='popTxtFontFamily') it.fontFamily = el.value;
+      saveToStorage(); renderLayout();
+    });
+  });
+
+  settingPopup.classList.add('show');
+  positionPopup();
+  document.querySelectorAll('.layout-object').forEach(el => {
+    el.classList.toggle('selected', String(el.dataset.id) === String(id));
+  });
+  selectedObjId = id;
+}
+
+function positionPopup() {
+  if (!settingPopup.style.left || settingPopup.style.left === '0px') {
+    settingPopup.style.left = Math.max(10, (window.innerWidth - 300) / 2) + 'px';
+    settingPopup.style.top = Math.max(10, (window.innerHeight - 400) / 2) + 'px';
+  }
+}
+
+function closeSettingPopup() {
+  settingPopup.classList.remove('show');
+  popupOpenForId = null;
+  selectedObjId = null;
+  document.querySelectorAll('.layout-object').forEach(el => el.classList.remove('selected'));
+}
+
+function popRotate() {
+  if (!popupOpenForId) return;
+  const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+  if (!item) return;
+  item.rotation = ((item.rotation || 0) + 90) % 360;
+  if (item.rotation === 90 || item.rotation === 270) {
+    const tmp = item.width; item.width = item.height; item.height = tmp;
+  }
+  saveToStorage(); renderLayout(); openSettingPopup(item.id); pushHistory();
+}
+
+function popDelete() {
+  if (!popupOpenForId) return;
+  const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+  if (!item) return;
+  // ... (sisa kode popDelete dan fungsi lainnya)
+}s
