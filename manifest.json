@@ -1,0 +1,9 @@
+{
+  "name": "PE Time Analysis System",
+  "short_name": "PE System",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#e0e7ff",
+  "theme_color": "#1e3a8a",
+  "icons": []
+}
