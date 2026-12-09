@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Process Engineering - Smart Assembly Layout</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <!-- CSS External -->
+  <link rel="stylesheet" href="style.css" />
+  <link rel="manifest" id="pwaManifest">
+</head>
+<body>
+
+  <div class="marquee-container marquee-top">
+    <div class="track-left">WEB DEVELOPER CHAREL JUNIOR RATTU &nbsp;&nbsp;&bull;&nbsp;&nbsp; PROCESS ENGINEERING TIME ANALYSIS SYSTEM &nbsp;&nbsp;&bull;&nbsp;&nbsp;</div>
+  </div>
+
+  <div class="container">
+    <h1>PROCESS ENGINEERING - TIME ANALYSIS</h1>
+
+    <div class="card">
+      <h2>Process Time Input</h2>
+      <div class="grid">
+        <div>
+          <label>Name Type</label>
+          <input type="text" id="typeName" placeholder="Contoh: TYPE A" />
+        </div>
+        <div>
+          <label>Job Title</label>
+          <input type="text" id="task" placeholder="Contoh: Pasang Baut" />
+        </div>
+        <div>
+          <label>Station Type</label>
+          <select id="stationType">
+            <option value="OP">Operator (Assembly)</option>
+            <option value="QC">Quality Control (Inspection)</option>
+          </select>
+        </div>
+        <div><label>Time Step 1 (s)</label><input type="number" id="s1" step="0.01" /></div>
+        <div><label>Time Step 2 (s)</label><input type="number" id="s2" step="0.01" /></div>
+        <div><label>Time Step 3 (s)</label><input type="number" id="s3" step="0.01" /></div>
+        <div><label>Time Step 4 (s)</label><input type="number" id="s4" step="0.01" /></div>
+        <div><label>Time Step 5 (s)</label><input type="number" id="s5" step="0.01" /></div>
+        <div><label>Hour / Day</label><input type="number" id="workHour" value="7" /></div>
+        <div><label>ManPower</label><input type="number" id="operator" value="1" /></div>
+      </div>
+      <input type="hidden" id="editIndex" value="-1" />
+      <button class="btn-add" id="btnSubmit" onclick="addData()">+ Tambah Data</button>
+    </div>
+
+    <div class="card">
+      <h2>Time Study Analysis</h2>
+      <div class="table-container">
+        <table id="dataTable">
+          <thead>
+            <tr>
+              <th>Station</th><th>Type</th><th>Job Title</th><th>Role</th>
+              <th>ManPower</th><th>X1</th><th>X2</th><th>X3</th><th>X4</th><th>X5</th>
+              <th>Average</th><th>Maximum</th><th>Minimum</th>
+              <th>Output / Hour</th><th>Output / Day</th><th>Status</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div style="margin-top: 40px;">
+        <h3 style="color: #1e3a8a; margin-bottom: 15px;">🏭 Interactive Assembly Layout</h3>
+
+        <!-- FLOATING TOOLBAR -->
+        <div id="floatToolbar">
+          <div class="ft-header" id="ftHeader">
+            <div class="ft-title">🏭 LAYOUT TOOLS <span id="ftMinLabel" style="font-size:9px;opacity:0.7;font-weight:400;"></span></div>
+            <div class="ft-controls">
+              <button onclick="ftMinimize()" title="Minimize">—</button>
+              <button onclick="ftClose()" title="Tutup">✕</button>
+            </div>
+          </div>
+          <div class="ft-body">
+            <div class="ft-section">
+              <div class="ft-section-title">➕ Spawn Object</div>
+              <div class="ft-grid">
+                <button class="ft-btn spawn-meja" onclick="spawnObject('meja')"><span class="ft-btn-icon">🪑</span><span>Meja</span></button>
+                <button class="ft-btn spawn-chute" onclick="spawnObject('chute')"><span class="ft-btn-icon">📥</span><span>Chute</span></button>
+                <button class="ft-btn spawn-palet" onclick="spawnObject('palet')"><span class="ft-btn-icon">🧱</span><span>Palet</span></button>
+                <button class="ft-btn spawn-conveyor" onclick="spawnObject('conveyor')"><span class="ft-btn-icon">➡️</span><span>Conveyor</span></button>
+                <button class="ft-btn spawn-panah" onclick="spawnObject('panah')"><span class="ft-btn-icon">🏹</span><span>Panah</span></button>
+                <button class="ft-btn spawn-strapping" onclick="spawnObject('strapping')"><span class="ft-btn-icon">🔧</span><span>Strapping</span></button>
+                <button class="ft-btn spawn-laser" onclick="spawnObject('laser')"><span class="ft-btn-icon">🔦</span><span>Laser</span></button>
+                <button class="ft-btn spawn-txt" onclick="spawnObject('txt')"><span class="ft-btn-icon">📝</span><span>TXT</span></button>
+              </div>
+            </div>
+
+            <div class="ft-section">
+              <div class="ft-section-title">🧲 Snap</div>
+              <div class="ft-grid" style="grid-template-columns: 1fr;">
+                <button class="ft-btn snap-active" id="btnSnapToggle" onclick="toggleSnap()" title="Snap ke grid 20px">
+                  <span class="ft-btn-icon">🧲</span><span id="snapLabel">Snap: ON</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="ft-section">
+              <div class="ft-section-title">⚙️ Aksi</div>
+              <div class="ft-grid">
+                <button class="ft-btn act-undo" id="btnUndo" onclick="undoAction()" title="Undo (Ctrl+Z)"><span class="ft-btn-icon">↩</span><span>Undo</span></button>
+                <button class="ft-btn act-redo" id="btnRedo" onclick="redoAction()" title="Redo (Ctrl+Y)"><span class="ft-btn-icon">↪</span><span>Redo</span></button>
+                <button class="ft-btn act-copy" id="btnCopy" onclick="copySelected()" title="Copy (Ctrl+C)"><span class="ft-btn-icon">📋</span><span>Copy</span></button>
+                <button class="ft-btn act-paste" id="btnPaste" onclick="pasteObjects()" title="Paste (Ctrl+V)"><span class="ft-btn-icon">📄</span><span>Paste</span></button>
+                <button class="ft-btn act-lock" id="btnLock" onclick="lockSelected()" title="Lock"><span class="ft-btn-icon">🔒</span><span>Lock</span></button>
+                <button class="ft-btn act-unlock" id="btnUnlock" onclick="unlockSelected()" title="Unlock"><span class="ft-btn-icon">🔓</span><span>Unlock</span></button>
+                <button class="ft-btn act-group" id="btnGroup" onclick="groupSelected()" title="Group"><span class="ft-btn-icon">👥</span><span>Group</span></button>
+                <button class="ft-btn act-ungroup" id="btnUngroup" onclick="ungroupSelected()" title="Ungroup"><span class="ft-btn-icon">👤</span><span>Ungroup</span></button>
+                <button class="ft-btn act-delete" id="btnDeleteSel" onclick="deleteSelected()" title="Hapus"><span class="ft-btn-icon">🗑</span><span>Hapus</span></button>
+                <button class="ft-btn act-selectall" onclick="selectAllObjects()" title="Select All (Ctrl+A)"><span class="ft-btn-icon">☑️</span><span>All</span></button>
+              </div>
+            </div>
+
+            <div class="ft-section">
+              <div class="ft-section-title">👁️ View & Export</div>
+              <div class="ft-grid">
+                <button class="ft-btn view-jpeg" onclick="downloadLayoutImage()"><span class="ft-btn-icon">📷</span><span>JPEG</span></button>
+                <button class="ft-btn view-reset" onclick="resetLayoutPositions()"><span class="ft-btn-icon">🔄</span><span>Reset</span></button>
+                <button class="ft-btn view-fullscreen" id="btnFullscreen" onclick="toggleLayoutFullscreen()"><span class="ft-btn-icon">⛶</span><span>Full</span></button>
+                <button class="ft-btn" onclick="ftClose()"><span class="ft-btn-icon">👁️</span><span>Hide</span></button>
+              </div>
+            </div>
+
+            <div class="ft-footer">
+              <b>Arrow keys</b> = nudge · <b>Ctrl+Z/Y</b> = undo/redo<br>
+              <b>Ctrl+C/V</b> = copy/paste · <b>Ctrl+A</b> = select all<br>
+              <b>2x tap</b> = resize · <b>3x tap</b> = popup setting<br>
+              <b>Drag area</b> = multi-select · <b>Ctrl+Click</b> = tambah select
+            </div>
+          </div>
+        </div>
+
+        <button id="ftToggleBtn" onclick="ftShow()" title="Buka Layout Tools">🏭</button>
+
+        <div class="layout-editor-area" id="layoutCanvas">
+          <div id="layoutContentWrapper">
+            <div id="selectionBox"></div>
+            <div class="empty-hint" id="emptyHint">
+              Layout kosong.<br>
+              Klik <b>🏭 Layout Tools</b> di pojok kiri bawah untuk spawn object.<br>
+              <br>
+              <b>2x tap</b> = resize · <b>3x tap</b> = popup setting<br>
+              <b>Drag</b> = pindah · <b>Drag area kosong</b> = multi-select
+            </div>
+          </div>
+        </div>
+        <div class="fullscreen-hint" id="fullscreenHint">
+          Drag = pindah · 3x tap = setting · 2x tap = resize · <b>ESC</b> untuk keluar
+        </div>
+        <button class="fs-exit-fab" id="fsExitFab" onclick="exitLayoutFullscreen()" title="Keluar Full Screen">✕</button>
+        <div style="text-align:center; font-size:12px; color:#64748b; margin-top:5px;">
+          <b>Tips:</b> 3x tap / klik untuk setting · 2x tap / double-click untuk resize · Drag untuk pindah
+        </div>
+      </div>
+
+      <h3 style="color: #1e3a8a; margin-top: 35px; margin-bottom: 5px;">📊 Production Line Dashboard</h3>
+      <div class="pe-dashboard-grid">
+        <div class="pe-metric-card" id="peEffCard">
+          <div class="pe-card-title">Line Efficiency Status</div>
+          <div class="pe-card-value" id="peEffValue">0%</div>
+          <div class="pe-card-desc" id="peEffStatus">Belum ada data masuk</div>
+        </div>
+        <div class="pe-metric-card card-danger">
+          <div class="pe-card-title">Critical Bottleneck Station</div>
+          <div class="pe-card-value" id="peBnValue">-</div>
+          <div class="pe-card-desc" id="peBnDesc">Hambatan belum terdeteksi</div>
+        </div>
+        <div class="pe-metric-card">
+          <div class="pe-card-title">Capacity Loss</div>
+          <div class="pe-card-value" id="peLossValue">0%</div>
+          <div class="pe-card-desc">Persentase alokasi waktu luang terbuang</div>
+        </div>
+      </div>
+      <div class="pe-insight-box" id="peAdviceBox" style="display:none;">
+        <h4>💡 Rekomendasi Process Engineering</h4>
+        <p id="peAdviceText"></p>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-title-area" id="chartTitle">LINE TIME ANALYSIS</div>
+        <div class="custom-chart-wrapper" id="chartWrapper"></div>
+      </div>
+
+      <div class="summary">
+        <div class="summary-box"><h3>Production Output / Day</h3><p id="totalOutput">0</p></div>
+        <div class="summary-box"><h3>Production Output / Hour</h3><p id="totalPerJam">0</p></div>
+        <div class="summary-box"><h3>Total ManPower</h3><p id="totalManPower">0</p></div>
+        <div class="summary-box"><h3>Line Balancing Efficiency</h3><p id="bottleneckPos">0%</p></div>
+      </div>
+
+      <div class="footer-btn">
+        <button class="btn-export" onclick="exportExcel()">Export Excel</button>
+        <button onclick="clearAllData()" style="background:#ef4444;color:white;">Clear All Data</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="marquee-container marquee-bottom">
+    <div class="track-right">WEB DEVELOPER CHAREL JUNIOR RATTU &nbsp;&nbsp;&bull;&nbsp;&nbsp; PROCESS ENGINEERING TIME ANALYSIS SYSTEM &nbsp;&nbsp;&bull;&nbsp;&nbsp;</div>
+  </div>
+
+  <!-- SETTING POPUP -->
+  <div id="settingPopup">
+    <div class="pop-header" id="popHeader">
+      <span id="popTitle">⚙ Setting</span>
+      <button class="pop-close" onclick="closeSettingPopup()">✕</button>
+    </div>
+    <div class="pop-body" id="popBody"></div>
+    <div class="pop-actions" id="popActions"></div>
+  </div>
+
+  <!-- FLOATING WIDGET -->
+  <button id="fwToggleBtn" onclick="toggleFloatingWidget()">🛠</button>
+  <div id="floatingWidget">
+    <div class="fw-header" id="fwDragHandle">
+      <div class="fw-title" id="fwTitle">⚡ Tools <span class="fw-badge">menu</span></div>
+      <div class="fw-controls">
+        <button onclick="toggleFloatingWidget()">⬇</button>
+        <button class="fw-close" onclick="closeFloatingWidget()">✕</button>
+      </div>
+    </div>
+    <div class="fw-content" id="fwContent">
+      <div id="fwMenuView" class="fw-menu-grid">
+        <button class="fw-menu-item" onclick="fwOpenWidget('clock')"><div class="fw-menu-icon icon-clock">🕒</div><span class="fw-menu-label">Jam</span></button>
+        <button class="fw-menu-item" onclick="fwOpenWidget('stopwatch')"><div class="fw-menu-icon icon-stopwatch">⏱</div><span class="fw-menu-label">Stopwatch</span></button>
+        <button class="fw-menu-item" onclick="fwOpenWidget('calculator')"><div class="fw-menu-icon icon-calculator">🧮</div><span class="fw-menu-label">Kalkulator</span></button>
+        <button class="fw-menu-item" onclick="fwOpenWidget('camera')"><div class="fw-menu-icon icon-camera">📷</div><span class="fw-menu-label">Kamera</span></button>
+        <button class="fw-menu-item" onclick="fwOpenWidget('youtube')"><div class="fw-menu-icon icon-youtube">▶️</div><span class="fw-menu-label">YouTube</span></button>
+        <button class="fw-menu-item" onclick="exportExcel(); fwBackToMenu();"><div class="fw-menu-icon icon-export">📊</div><span class="fw-menu-label">Export</span></button>
+        <button class="fw-menu-item" onclick="if(confirm('Hapus semua data?')){clearAllData();} fwBackToMenu();"><div class="fw-menu-icon icon-reset">🗑</div><span class="fw-menu-label">Reset</span></button>
+        <button class="fw-menu-item" onclick="aiBicara('Halo, saya AI asisten Proses Engineering.'); fwBackToMenu();"><div class="fw-menu-icon icon-ai">🤖</div><span class="fw-menu-label">AI</span></button>
+        <button class="fw-menu-item" onclick="window.location.reload();"><div class="fw-menu-icon icon-refresh">🔄</div><span class="fw-menu-label">Refresh</span></button>
+        <button class="fw-menu-item" onclick="closeFloatingWidget()"><div class="fw-menu-icon" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:white;">✕</div><span class="fw-menu-label">Tutup</span></button>
+      </div>
+      <div id="fwWidgetView" class="fw-widget-view">
+        <button class="fw-widget-back" onclick="fwBackToMenu()">← Kembali</button>
+        <div class="fw-widget-title" id="fwWidgetTitle">Widget</div>
+        <div id="fwWidgetContent"></div>
+      </div>
+    </div>
+    <div class="fw-resize-handle" id="fwResizeHandle">⤡</div>
+  </div>
+
+  <div id="aiAssistantWidget" style="position:fixed;bottom:100px;right:25px;background:#1e3a8a;color:white;padding:12px 16px;border-radius:50px 50px 10px 50px;box-shadow:0 10px 25px rgba(0,0,0,0.3);z-index:10000;display:flex;align-items:center;gap:10px;max-width:250px;border:2px solid #f59e0b;cursor:pointer;" onclick="aiBicara('Halo, saya AI asisten Proses Engineering.')">
+    <div style="font-size:24px;animation:bounce 2s infinite;">🤖</div>
+    <div>
+      <h5 style="margin:0;font-size:11px;color:#f59e0b;font-weight:bold;">AI ASSISTANT</h5>
+      <p id="aiSpeechBubble" style="margin:3px 0 0 0;font-size:10px;color:#cbd5e1;line-height:1.3;">Online & Siap Membantu</p>
+    </div>
+  </div>
+
+  <!-- JavaScript External -->
+  <script src="script.js"></script>
+</body>
+</html>
