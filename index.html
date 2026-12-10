@@ -5,8 +5,500 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Process Engineering - Smart Assembly Layout</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <link rel="stylesheet" href="style.css" />
-  <link rel="manifest" href="manifest.json" />
+
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; padding: 60px 20px; background: #e0e7ff; color: #1e293b; }
+
+    .marquee-container {
+      position: fixed; left: 0; width: 100vw;
+      background: linear-gradient(90deg, #1e3a8a, #0f172a);
+      color: #f59e0b; font-weight: bold; font-size: 14px;
+      letter-spacing: 2px; padding: 12px 0; overflow: hidden;
+      white-space: nowrap; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 9999;
+    }
+    .marquee-top { top: 0; border-bottom: 2px solid #f59e0b; }
+    .marquee-bottom { bottom: 0; border-top: 2px solid #f59e0b; }
+    .track-left { display: inline-block; padding-left: 100%; animation: marqueeLeft 25s linear infinite; }
+    .track-right { display: inline-block; padding-right: 100%; animation: marqueeRight 25s linear infinite; }
+    @keyframes marqueeLeft { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(-100%,0,0); } }
+    @keyframes marqueeRight { 0% { transform: translate3d(-100%,0,0); } 100% { transform: translate3d(0,0,0); } }
+
+    h1 { text-align: center; color: #1e3a8a; margin-bottom: 25px; font-weight: 800; margin-top: 20px; }
+    .container { max-width: 1200px; margin: auto; }
+    .card { background: #ffffff; padding: 24px; border-radius: 14px; box-shadow: 0 4px 14px rgba(30,58,138,0.15); margin-bottom: 20px; }
+    h2 { color: #1e3a8a; margin-top: 0; margin-bottom: 15px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 15px; }
+    label { font-size: 13px; font-weight: bold; display: block; margin-bottom: 5px; color: #3b82f6; }
+    input, select, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #bfdbfe; background-color: #ffffff; color: #1e293b; transition: 0.2s; font-family: inherit; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.2); }
+    button { padding: 12px 18px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+    .btn-add { background: #2563eb; color: white; }
+    .btn-add:hover { background: #1d4ed8; }
+    .btn-export { background: #059669; color: white; }
+    .btn-export:hover { background: #047857; }
+
+    .table-container { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+    table th, table td { border: 1px solid #cbd5e1; padding: 12px 10px; text-align: center; }
+    table th { background: #1e3a8a; color: white; }
+    table tbody tr:nth-child(even) { background-color: #f8fafc; }
+    .bottleneck { background: #fee2e2 !important; color: #b91c1c; font-weight: bold; }
+
+    .layout-editor-area {
+      position: relative; width: 100%; height: 600px;
+      background-color: #f1f5f9;
+      background-image:
+        linear-gradient(#e2e8f0 1px, transparent 1px),
+        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+      background-size: 20px 20px;
+      border: 2px solid #94a3b8; border-radius: 12px;
+      overflow: auto; margin-bottom: 15px; cursor: default;
+      -webkit-overflow-scrolling: touch;
+    }
+    #layoutContentWrapper { position: relative; min-width: 100%; min-height: 100%; }
+    .empty-hint {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center; color: #94a3b8; pointer-events: none;
+      font-size: 14px;
+    }
+
+    .layout-object {
+      position: absolute;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+      cursor: grab; z-index: 10;
+      transition: box-shadow 0.15s, opacity 0.2s;
+      font-weight: 900; text-align: center;
+      border: 2px solid transparent;
+      border-radius: 6px;
+      padding: 4px;
+      line-height: 1.15;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .layout-object:active { cursor: grabbing; }
+    .layout-object.selected { box-shadow: 0 0 0 3px #2563eb, 0 8px 20px rgba(0,0,0,0.3); z-index: 15; }
+    .layout-object.multi-selected { box-shadow: 0 0 0 3px #8b5cf6, 0 0 20px rgba(139,92,246,0.5); z-index: 15; }
+    .layout-object.edit-mode { box-shadow: 0 0 0 3px #10b981, 0 8px 20px rgba(0,0,0,0.3); z-index: 16; overflow: visible; }
+    .layout-object.locked { cursor: not-allowed; opacity: 0.85; }
+    .layout-object.locked::before {
+      content: "🔒";
+      position: absolute; top: -8px; left: -8px;
+      font-size: 16px; background: #ef4444;
+      width: 22px; height: 22px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      border: 2px solid white; z-index: 20;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .layout-object.grouped { border: 2px dashed #10b981 !important; }
+    .layout-object.grouped::after {
+      content: attr(data-group-label);
+      position: absolute; bottom: -10px; right: -10px;
+      background: #10b981; color: white;
+      font-size: 9px; font-weight: 900;
+      padding: 2px 6px; border-radius: 10px;
+      border: 2px solid white; z-index: 20;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .layout-object.group-locked { border-color: #ef4444 !important; }
+
+    .tap-flash-1 { animation: tapFlash1 0.25s ease-out; }
+    .tap-flash-2 { animation: tapFlash2 0.25s ease-out; }
+    @keyframes tapFlash1 { 0% { box-shadow: 0 0 0 0 rgba(250,204,21,0.9); } 100% { box-shadow: 0 0 0 12px rgba(250,204,21,0); } }
+    @keyframes tapFlash2 { 0% { box-shadow: 0 0 0 0 rgba(249,115,22,0.9); } 100% { box-shadow: 0 0 0 14px rgba(249,115,22,0); } }
+
+    .obj-inner {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      pointer-events: none; overflow: hidden;
+      padding: 2px; border-radius: inherit;
+    }
+    .obj-icon-svg { width: 45%; height: 45%; display: block; margin-bottom: 2px; pointer-events: none; flex-shrink: 1; }
+    .obj-label { font-size: 10px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; pointer-events: none; line-height: 1.1; }
+    .obj-sub { font-size: 8px; font-weight: 700; color: inherit; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; pointer-events: none; line-height: 1.1; }
+
+    .obj-meja { background: #fff7ed; border: 2px solid #f59e0b; color: #b45309; border-radius: 6px; }
+    .obj-op { background: #fef3c7; border: 2px solid #f59e0b; color: #92400e; border-radius: 50%; }
+    .obj-qc { background: #fee2e2; border: 2px solid #ef4444; color: #991b1b; border-radius: 50%; }
+    .obj-chute { background: #f1f5f9; border: 2px dashed #64748b; color: #334155; border-radius: 6px; }
+    .obj-palet { background: #ffedd5; border: 2px solid #d97706; color: #78350f; border-radius: 6px; }
+    .obj-conveyor {
+      background: repeating-linear-gradient(90deg, #475569, #475569 20px, #64748b 20px, #64748b 40px);
+      background-size: 200% 100%;
+      border-top: 3px solid #334155; border-bottom: 3px solid #334155;
+      border-left: 2px solid #334155; border-right: 2px solid #334155;
+      color: #ffffff; border-radius: 4px;
+      position: relative;
+    }
+    .obj-conveyor.animating { animation: moveConveyor 2s linear infinite; }
+    .obj-conveyor.animating .conveyor-belt-label { background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; white-space: nowrap; }
+    @keyframes moveConveyor { 0% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
+    .obj-conveyor:not(.animating) { opacity: 0.8; filter: grayscale(0.35); }
+    .conveyor-status {
+      position: absolute; top: 3px; right: 5px;
+      font-size: 8px; padding: 1px 5px; border-radius: 4px;
+      font-weight: 900; z-index: 6; pointer-events: none;
+    }
+    .conveyor-status.on { background: #10b981; color: white; }
+    .conveyor-status.off { background: #ef4444; color: white; }
+
+    .obj-panah { background: transparent !important; border: none !important; color: #1e40af !important; box-shadow: none !important; }
+    .obj-panah .obj-icon-svg { width: 100% !important; height: 100% !important; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); }
+    .obj-panah .obj-label, .obj-panah .obj-sub { display: none !important; }
+
+    .obj-strapping { background: #f3e8ff; border: 2px solid #8b5cf6; color: #5b21b6; border-radius: 6px; }
+    .obj-laser { background: #fef2f2; border: 2px solid #dc2626; color: #7f1d1d; border-radius: 6px; }
+    .obj-txt { background: #fef3c7; border: 2px solid #d97706; color: #78350f; border-radius: 6px; padding: 6px 8px !important; text-align: left !important; justify-content: flex-start !important; }
+    .obj-txt .obj-inner { align-items: flex-start !important; justify-content: flex-start !important; overflow-y: auto !important; text-align: left !important; white-space: pre-wrap; word-wrap: break-word; font-weight: 600; line-height: 1.3; }
+
+    .resize-handle {
+      position: absolute; width: 28px; height: 28px;
+      background: #10b981; border: 3px solid white;
+      border-radius: 50%; bottom: -14px; right: -14px;
+      cursor: nwse-resize; z-index: 100;
+      display: none;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      pointer-events: auto !important; touch-action: none;
+    }
+    .layout-object.edit-mode .resize-handle { display: block; }
+    .layout-object.locked .resize-handle { display: none !important; }
+
+    #selectionBox {
+      position: absolute;
+      border: 2px dashed #8b5cf6;
+      background: rgba(139,92,246,0.12);
+      pointer-events: none; z-index: 999; display: none;
+    }
+
+    #floatToolbar {
+      position: fixed; top: 80px; left: 20px;
+      width: 340px; max-width: 92vw;
+      background: rgba(255,255,255,0.98);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-radius: 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+      border: 2px solid #1e3a8a;
+      z-index: 99999; overflow: hidden;
+      display: flex; flex-direction: column; touch-action: none;
+    }
+    #floatToolbar.minimized .ft-body { display: none; }
+    #floatToolbar.hidden { display: none; }
+    .ft-header {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: white; padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      cursor: grab; font-weight: 700; font-size: 13px;
+      letter-spacing: 0.5px; touch-action: none;
+    }
+    .ft-header:active { cursor: grabbing; }
+    .ft-title { display: flex; align-items: center; gap: 8px; }
+    .ft-controls { display: flex; gap: 4px; }
+    .ft-controls button { background: rgba(255,255,255,0.2); border: none; width: 26px; height: 26px; border-radius: 50%; color: white; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+    .ft-controls button:hover { background: rgba(255,255,255,0.35); }
+    .ft-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+    .ft-section { display: flex; flex-direction: column; gap: 6px; }
+    .ft-section-title { font-size: 10px; font-weight: 900; color: #64748b; letter-spacing: 1px; text-transform: uppercase; padding: 2px 0; border-bottom: 1px solid #e2e8f0; }
+    .ft-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .ft-btn {
+      background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0;
+      border-radius: 8px; padding: 8px 4px; font-size: 10px; font-weight: 700;
+      cursor: pointer; display: flex; flex-direction: column; align-items: center;
+      gap: 3px; transition: 0.15s; min-height: 52px; justify-content: center; line-height: 1.1;
+    }
+    .ft-btn:hover { background: #e2e8f0; transform: translateY(-1px); }
+    .ft-btn:active { transform: scale(0.96); }
+    .ft-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .ft-btn-icon { font-size: 16px; }
+    .ft-btn.spawn-meja { background: #fff7ed; border-color: #f59e0b; color: #b45309; }
+    .ft-btn.spawn-chute { background: #f1f5f9; border-color: #64748b; color: #334155; }
+    .ft-btn.spawn-palet { background: #ffedd5; border-color: #d97706; color: #78350f; }
+    .ft-btn.spawn-conveyor { background: #1e293b; border-color: #0f172a; color: white; }
+    .ft-btn.spawn-panah { background: #dbeafe; border-color: #3b82f6; color: #1e40af; }
+    .ft-btn.spawn-strapping { background: #f3e8ff; border-color: #8b5cf6; color: #5b21b6; }
+    .ft-btn.spawn-laser { background: #fef2f2; border-color: #dc2626; color: #7f1d1d; }
+    .ft-btn.spawn-txt { background: #fef3c7; border-color: #d97706; color: #78350f; }
+    .ft-btn.act-undo { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+    .ft-btn.act-redo { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+    .ft-btn.act-copy { background: #e0f2fe; border-color: #0ea5e9; color: #075985; }
+    .ft-btn.act-paste { background: #e0f2fe; border-color: #0ea5e9; color: #075985; }
+    .ft-btn.act-lock { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+    .ft-btn.act-unlock { background: #f0fdf4; border-color: #10b981; color: #166534; }
+    .ft-btn.act-group { background: #f3e8ff; border-color: #8b5cf6; color: #5b21b6; }
+    .ft-btn.act-ungroup { background: #faf5ff; border-color: #a855f7; color: #6b21a8; }
+    .ft-btn.act-delete { background: #fef2f2; border-color: #dc2626; color: #991b1b; }
+    .ft-btn.act-selectall { background: #eff6ff; border-color: #3b82f6; color: #1e40af; }
+    .ft-btn.view-jpeg { background: #f5f3ff; border-color: #8b5cf6; color: #5b21b6; }
+    .ft-btn.view-reset { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+    .ft-btn.view-fullscreen { background: #f0fdfa; border-color: #0f766e; color: #115e59; }
+    .ft-btn.view-fullscreen.active { background: #dc2626; border-color: #b91c1c; color: white; }
+    .ft-btn.snap-active { background: #dcfce7 !important; border-color: #10b981 !important; color: #166534 !important; box-shadow: 0 0 0 2px rgba(16,185,129,0.3); }
+    .ft-footer { padding: 6px 12px 10px 12px; font-size: 10px; color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; line-height: 1.4; }
+    #ftToggleBtn {
+      position: fixed; bottom: 110px; left: 20px;
+      width: 54px; height: 54px; border-radius: 50%;
+      background: linear-gradient(135deg,#1e3a8a,#2563eb);
+      color: white; border: none;
+      box-shadow: 0 8px 32px rgba(30,58,138,0.5);
+      font-size: 22px; cursor: pointer; z-index: 99998;
+      display: none; align-items: center; justify-content: center; transition: 0.2s;
+    }
+    #ftToggleBtn:hover { transform: scale(1.1); }
+    #ftToggleBtn.show { display: flex; }
+
+    #settingPopup {
+      position: fixed; z-index: 100000;
+      background: white; border-radius: 14px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      border: 2px solid #1e3a8a; padding: 0;
+      width: 300px; max-width: 94vw;
+      display: none; flex-direction: column;
+      overflow: hidden; max-height: 85vh;
+    }
+    #settingPopup.show { display: flex; }
+    .pop-header {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: white; padding: 12px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      cursor: grab; font-weight: 700; font-size: 13px;
+      touch-action: none; flex-shrink: 0;
+    }
+    .pop-header:active { cursor: grabbing; }
+    .pop-header .pop-close { background: rgba(255,255,255,0.2); border: none; width: 24px; height: 24px; border-radius: 50%; color: white; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+    .pop-header .pop-close:hover { background: rgba(255,255,255,0.35); }
+    .pop-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .pop-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pop-row label { color: #334155; font-size: 12px; font-weight: 600; margin: 0; flex: 1; }
+    .pop-row input[type="number"], .pop-row input[type="text"], .pop-row select { width: 120px; padding: 6px 8px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .pop-row input[type="color"] { width: 50px; height: 30px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; }
+    .pop-row input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; }
+    .pop-info { font-size: 11px; color: #64748b; background: #f1f5f9; padding: 6px 8px; border-radius: 6px; text-align: center; }
+    .pop-textarea { width: 100%; min-height: 80px; padding: 8px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 6px; resize: vertical; font-family: inherit; }
+    .pop-actions { display: flex; gap: 6px; padding: 0 14px 14px 14px; flex-wrap: wrap; flex-shrink: 0; }
+    .pop-actions button { flex: 1; padding: 8px 10px; font-size: 12px; min-width: 80px; }
+    .pop-btn-rotate { background: #3b82f6; color: white; }
+    .pop-btn-rotate:hover { background: #2563eb; }
+    .pop-btn-delete { background: #ef4444; color: white; }
+    .pop-btn-delete:hover { background: #dc2626; }
+    .pop-btn-unlock { background: #10b981; color: white; }
+    .pop-btn-unlock:hover { background: #059669; }
+    .pop-btn-close { background: #e2e8f0; color: #334155; }
+    .pop-btn-close:hover { background: #cbd5e1; }
+
+    .pop-status-indicator { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-align: center; }
+    .pop-status-on { background: #dcfce7; color: #166534; }
+    .pop-status-off { background: #fee2e2; color: #991b1b; }
+    .pop-status-locked { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+    .pop-status-grouped { background: #f3e8ff; color: #5b21b6; border: 1px solid #8b5cf6; }
+
+    .pe-dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin-top: 25px; margin-bottom: 15px; }
+    .pe-metric-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; border-top: 4px solid #3b82f6; }
+    .pe-metric-card.card-danger { border-top-color: #ef4444; }
+    .pe-metric-card.card-success { border-top-color: #10b981; }
+    .pe-card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: bold; margin-bottom: 6px; }
+    .pe-card-value { font-size: 22px; font-weight: bold; color: #0f172a; }
+    .pe-card-desc { font-size: 12px; color: #64748b; margin-top: 4px; }
+    .pe-insight-box { background: #fffbec; border-left: 5px solid #d97706; border-radius: 0 10px 10px 0; padding: 16px; margin-top: 15px; margin-bottom: 25px; }
+    .pe-insight-box h4 { margin: 0 0 6px 0; color: #78350f; font-size: 14px; }
+    .pe-insight-box p { margin: 0; font-size: 13px; line-height: 1.5; color: #334155; }
+
+    .chart-card { background: #ffffff; padding: 24px; border-radius: 14px; box-shadow: 0 4px 14px rgba(30,58,138,0.15); margin-top: 25px; margin-bottom: 25px; }
+    .chart-title-area { text-align: center; color: #4472c4; font-size: 20px; font-weight: bold; letter-spacing: 1px; margin-bottom: 20px; text-transform: uppercase; }
+    .custom-chart-wrapper { display: flex; align-items: flex-end; justify-content: flex-start; gap: 30px; height: 280px; border-bottom: 2px solid #cbd5e1; border-left: 2px solid #cbd5e1; padding: 20px 15px 0 15px; margin-top: 10px; overflow-x: auto; }
+    .bar-group { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 50px; height: 100%; }
+    .bar-text-value { font-size: 12px; font-weight: bold; margin-bottom: 6px; color: #2c3e50; white-space: nowrap; }
+    .bar-rect { width: 100%; background-color: #4472c4; border-radius: 4px 4px 0 0; min-height: 2px; transition: height 0.4s ease-out; }
+    .bar-rect.highlight-red { background-color: #ef4444; }
+    .bar-label-node { font-size: 13px; font-weight: bold; margin-top: 8px; color: #555555; }
+
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin-top: 20px; }
+    .summary-box { background: #ffffff; padding: 18px; border-radius: 12px; box-shadow: 0 4px 10px rgba(30,58,138,0.1); border-left: 5px solid #2563eb; }
+    .summary-box h3 { margin: 0 0 10px; color: #1e293b; font-size: 14px; }
+    .summary-box p { font-size: 24px; font-weight: bold; margin: 0; color: #1e3a8a; }
+
+    .footer-btn { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+    .btn-edit { background: #e2e8f0; color: #334155; padding: 6px 12px; font-size: 13px; }
+    .btn-edit:hover { background: #cbd5e1; }
+    .badge-op { background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .badge-qc { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+
+    #floatingWidget {
+      position: fixed; width: 380px; min-width: 300px; max-width: 94vw;
+      max-height: 85vh;
+      background: rgba(255,255,255,0.97);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-radius: 28px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      border: 1px solid rgba(255,255,255,0.2);
+      z-index: 99997; padding: 16px; overflow: hidden;
+      display: flex; flex-direction: column;
+      top: 50%; left: 50%; transform: translate(-50%,-50%);
+      touch-action: none;
+    }
+    #floatingWidget.dragging { box-shadow: 0 30px 80px rgba(0,0,0,0.4); transition: none; cursor: grabbing; }
+    .fw-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid rgba(0,0,0,0.06); margin-bottom: 12px; cursor: grab; flex-shrink: 0; }
+    .fw-header:active { cursor: grabbing; }
+    .fw-title { font-size: 14px; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+    .fw-title .fw-badge { background: linear-gradient(135deg,#1e3a8a,#2563eb); color: white; padding: 2px 10px; border-radius: 20px; font-size: 9px; font-weight: 600; }
+    .fw-controls { display: flex; gap: 4px; align-items: center; }
+    .fw-controls button { background: none; border: none; width: 28px; height: 28px; border-radius: 50%; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #64748b; transition: 0.2s; padding: 0; }
+    .fw-controls button:hover { background: #f1f5f9; color: #1e293b; }
+    .fw-controls .fw-close:hover { background: #fee2e2; color: #ef4444; }
+    .fw-content { flex: 1; overflow-y: auto; overflow-x: hidden; }
+    .fw-resize-handle { position: absolute; bottom: 6px; right: 6px; width: 20px; height: 20px; cursor: nwse-resize; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 16px; opacity: 0.4; touch-action: none; }
+    .fw-resize-handle:hover { opacity: 1; color: #1e3a8a; }
+    .fw-menu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 4px 0; }
+    .fw-menu-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border-radius: 14px; background: transparent; border: none; cursor: pointer; transition: all 0.2s ease; color: #1e293b; font-family: inherit; }
+    .fw-menu-item:hover { background: rgba(37,99,235,0.08); transform: translateY(-2px); }
+    .fw-menu-item:active { transform: scale(0.92); }
+    .fw-menu-icon { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .fw-menu-label { font-size: 10px; font-weight: 600; color: #334155; text-align: center; }
+    .icon-clock { background: linear-gradient(135deg,#3b82f6,#1d4ed8); color: white; }
+    .icon-stopwatch { background: linear-gradient(135deg,#f59e0b,#d97706); color: white; }
+    .icon-calculator { background: linear-gradient(135deg,#8b5cf6,#7c3aed); color: white; }
+    .icon-camera { background: linear-gradient(135deg,#10b981,#059669); color: white; }
+    .icon-youtube { background: linear-gradient(135deg,#ff0000,#cc0000); color: white; }
+    .icon-export { background: linear-gradient(135deg,#f97316,#ea580c); color: white; }
+    .icon-reset { background: linear-gradient(135deg,#64748b,#475569); color: white; }
+    .icon-ai { background: linear-gradient(135deg,#ec4899,#db2777); color: white; }
+    .icon-refresh { background: linear-gradient(135deg,#14b8a6,#0d9488); color: white; }
+    .fw-widget-view { display: none; flex-direction: column; gap: 12px; }
+    .fw-widget-view.active { display: flex; }
+    .fw-widget-back { display: flex; align-items: center; gap: 8px; background: none; border: none; color: #3b82f6; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 0; width: fit-content; }
+    .fw-widget-back:hover { color: #1d4ed8; transform: translateX(-3px); }
+    .fw-widget-title { font-size: 16px; font-weight: 700; color: #0f172a; text-align: center; margin-bottom: 4px; }
+    .fw-youtube-container { position: relative; width: 100%; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: 12px; background: #000; }
+    .fw-youtube-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; border-radius: 12px; }
+    .fw-youtube-input { display: flex; gap: 8px; margin-top: 10px; }
+    .fw-youtube-input input { flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 13px; background: #f8fafc; }
+    .fw-youtube-input button { padding: 8px 16px; background: #ff0000; color: white; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .fw-clock { display: flex; justify-content: center; align-items: center; padding: 16px 0; }
+    .fw-clock-circle { width: 150px; height: 150px; border-radius: 50%; border: 5px solid #38bdf8; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1e293b, #020617); box-shadow: 0 0 20px rgba(56,189,248,0.3); }
+    #fwDigitalClock { color: #ffffff; font-size: 26px; font-weight: 900; font-family: 'Courier New', monospace; letter-spacing: 2px; }
+    .fw-sw-display { background: #020617; border-radius: 16px; padding: 18px; margin-bottom: 12px; border: 2px solid #334155; text-align: center; }
+    #fwStopwatchMain { color: #ffffff; font-size: 30px; font-weight: 900; font-family: 'Courier New', monospace; }
+    #fwStopwatchMs { color: #f97316; font-size: 20px; font-weight: bold; }
+    .fw-sw-buttons { display: flex; gap: 6px; width: 100%; }
+    .fw-sw-buttons button { flex: 1; border: none; border-radius: 8px; padding: 10px 4px; color: white; font-weight: 700; cursor: pointer; font-size: 12px; }
+    .fw-sw-start { background: #10b981; }
+    .fw-sw-stop { background: #f59e0b; }
+    .fw-sw-reset { background: #ef4444; }
+    .fw-sw-lap { background: #3b82f6; }
+    .fw-lap-container { margin-top: 12px; background: #020617; border-radius: 14px; padding: 12px; border: 1px solid #334155; max-height: 100px; overflow-y: auto; }
+    .fw-lap-item { display: flex; justify-content: space-between; padding: 6px 12px; margin-bottom: 4px; border-radius: 10px; background: #1e293b; color: #ffffff; font-family: 'Courier New', monospace; font-size: 12px; }
+    .fw-lap-item span:first-child { color: #38bdf8; font-weight: bold; }
+    .fw-calc-display input { width: 100%; height: 54px; border: none; border-radius: 14px; background: #020617; color: #ffffff; font-size: 26px; font-weight: 900; text-align: right; padding: 12px 16px; margin-bottom: 12px; }
+    .fw-calc-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .fw-calc-buttons button { height: 44px; border: none; border-radius: 12px; background: #1e293b; color: #ffffff; font-size: 18px; font-weight: 900; cursor: pointer; }
+    .fw-calc-buttons button:hover { background: #2563eb; }
+    .fw-calc-equal { background: #7c3aed !important; }
+    .fw-camera { display: flex; flex-direction: column; align-items: center; }
+    #fwCameraPreview { width: 100%; max-height: 180px; border-radius: 16px; background: #000; border: 2px solid #1e3a8a; object-fit: cover; }
+    .fw-cam-buttons { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 10px; }
+    .fw-cam-btn { border: none; border-radius: 10px; padding: 6px 12px; color: white; font-weight: 700; cursor: pointer; font-size: 10px; }
+    .fw-cam-open { background: #2563eb; }
+    .fw-cam-switch { background: #7c3aed; }
+    .fw-cam-photo { background: #10b981; }
+    .fw-cam-stop { background: #f59e0b; }
+    #fwToggleBtn { position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg,#1e3a8a,#2563eb); color: white; border: none; box-shadow: 0 8px 32px rgba(30,58,138,0.5); font-size: 28px; cursor: pointer; z-index: 99998; display: flex; align-items: center; justify-content: center; }
+    #fwToggleBtn.active { background: linear-gradient(135deg,#dc2626,#ef4444); transform: rotate(90deg); }
+
+    /* FIX: fullscreen — floatToolbar TIDAK di-hide */
+    body.layout-fullscreen-active { overflow: hidden !important; }
+    body.layout-fullscreen-active .marquee-container,
+    body.layout-fullscreen-active h1,
+    body.layout-fullscreen-active .card > h2,
+    body.layout-fullscreen-active .grid,
+    body.layout-fullscreen-active #btnSubmit,
+    body.layout-fullscreen-active .table-container,
+    body.layout-fullscreen-active .pe-dashboard-grid,
+    body.layout-fullscreen-active .pe-insight-box,
+    body.layout-fullscreen-active .chart-card,
+    body.layout-fullscreen-active .summary,
+    body.layout-fullscreen-active .footer-btn,
+    body.layout-fullscreen-active #aiAssistantWidget,
+    body.layout-fullscreen-active #floatingWidget,
+    body.layout-fullscreen-active #fwToggleBtn,
+    body.layout-fullscreen-active > .container > .card > div > h3 {
+      display: none !important;
+    }
+    body.layout-fullscreen-active .layout-editor-area {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      margin: 0 !important; border-radius: 0 !important;
+      border: none !important; z-index: 99990 !important;
+    }
+    body.layout-fullscreen-active #layoutContentWrapper { min-width: 100%; min-height: 100%; }
+    body.layout-fullscreen-active #floatToolbar { z-index: 99999 !important; }
+    body.layout-fullscreen-active #ftToggleBtn { z-index: 99998 !important; }
+    body.layout-fullscreen-active .fs-exit-fab { display: flex !important; z-index: 99996 !important; }
+
+    .fullscreen-hint {
+      position: fixed; bottom: 10px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15,23,42,0.85); color: #f8fafc;
+      padding: 6px 14px; border-radius: 20px;
+      font-size: 11px; z-index: 99995;
+      display: none; pointer-events: none; white-space: nowrap;
+    }
+    body.layout-fullscreen-active .fullscreen-hint { display: block; }
+    .fs-exit-fab {
+      position: fixed; top: 15px; right: 15px;
+      width: 44px; height: 44px; border-radius: 50%;
+      background: #dc2626; color: white;
+      border: 2px solid white; font-size: 18px; font-weight: 900;
+      cursor: pointer; z-index: 99996;
+      display: none; align-items: center; justify-content: center;
+      box-shadow: 0 6px 20px rgba(220,38,38,0.5);
+    }
+    .fs-exit-fab:hover { background: #b91c1c; transform: scale(1.1); }
+    body.layout-fullscreen-active .fs-exit-fab { display: flex; }
+
+    @media (max-width: 600px) {
+      body { padding: 55px 10px; }
+      .card { padding: 16px; }
+      .layout-editor-area { height: 450px; }
+      .custom-chart-wrapper { gap: 15px; }
+      .bar-group { width: 36px; }
+      #floatToolbar { width: 290px; left: 10px; top: 70px; }
+      .ft-grid { grid-template-columns: repeat(4, 1fr); }
+      .ft-btn { padding: 6px 2px; font-size: 9px; min-height: 48px; }
+      .ft-btn-icon { font-size: 14px; }
+      .fs-exit-fab { top: auto; bottom: 70px; right: 15px; }
+    }
+
+    /* ASSEMBLY FLOW SIMULATOR */
+    .obj-roller { background: repeating-linear-gradient(90deg,#94a3b8,#94a3b8 8px,#e2e8f0 8px,#e2e8f0 16px); border:2px solid #64748b; color:#1e293b; border-radius:5px; }
+    .sim-product { position:absolute; width:20px; height:20px; background:#9a5b2e; border:2px solid #5b321b; border-radius:3px; z-index:80; box-shadow:0 2px 5px #0005; pointer-events:none; display:flex; align-items:center; justify-content:center; color:#fff; font-size:8px; font-weight:900; transform:translate(-50%,-50%); }
+    .sim-product.in-process { box-shadow:0 0 0 3px #f59e0b,0 2px 5px #0005; }
+    .layout-object.has-idle-alert { overflow:visible !important; }
+    .sim-idle-alert { position:absolute; top:-23px; right:-13px; width:21px;height:21px;border-radius:50%;background:#dc2626;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;z-index:120;box-shadow:0 2px 7px #0007;pointer-events:none;animation:simAlertBounce .85s ease-in-out infinite; }
+    @keyframes simAlertBounce { 0%,100% { transform:translateY(0) scale(1); } 50% { transform:translateY(-7px) scale(1.08); } }
+    .process-grouped { outline:3px solid #0ea5e9 !important; outline-offset:2px; }
+    .process-grouped::before { content:attr(data-process-group-label); position:absolute;top:-13px;right:-9px;background:#0369a1;color:#fff;border-radius:8px;padding:2px 5px;font-size:8px;z-index:35; }
+    .sim-loading { position:absolute; width:42px;height:42px;border:4px solid #f59e0b55;border-top-color:#f59e0b;border-radius:50%;z-index:70;pointer-events:none;animation:simSpin .8s linear infinite;transform:translate(-50%,-50%);display:none; }
+    .sim-loading.active { display:block; }
+    @keyframes simSpin { to { transform:translate(-50%,-50%) rotate(360deg); } }
+    .sim-pallet-count { position:absolute;right:-8px;top:-10px;background:#166534;color:white;border:1px solid white;border-radius:10px;padding:2px 5px;font-size:9px;z-index:5; }
+    .sim-buffer-count { position:absolute;right:-8px;top:-10px;background:#b45309;color:white;border:1px solid white;border-radius:10px;padding:2px 5px;font-size:9px;z-index:90;white-space:nowrap; }
+    .sim-floor-tag { position:absolute;transform:translate(-50%,-50%);background:#7c2d12;color:#fff7ed;border:1px dashed #fdba74;border-radius:5px;padding:2px 5px;font-size:9px;font-weight:900;z-index:79;pointer-events:none;white-space:nowrap; }
+    .sim-station-badge { position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);white-space:nowrap;background:#1e3a8a;color:white;border-radius:8px;padding:2px 5px;font-size:8px;z-index:30; }
+    .sim-panel { background:#eff6ff;border:1px solid #93c5fd;border-radius:10px;padding:10px;margin-top:10px;color:#1e3a8a;font-size:12px; }
+    .sim-controls { display:grid;grid-template-columns:repeat(3,1fr);gap:6px; }
+    .sim-controls button { padding:9px 5px;font-size:11px;border-radius:7px;color:white; }
+    .sim-start { background:#059669; }.sim-pause { background:#d97706; }.sim-stop { background:#dc2626; }
+    .sim-stat-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px; }
+    .sim-stat {background:white;border:1px solid #dbeafe;border-radius:7px;padding:6px;text-align:center;}
+    .sim-stat b {display:block;font-size:16px;color:#0f172a;}.sim-stat span{font-size:9px;color:#64748b;}
+    .sim-log { max-height:115px;overflow:auto;background:#0f172a;color:#d1fae5;border-radius:7px;padding:7px;font:10px/1.5 monospace;margin-top:8px; }
+    .sim-log div {border-bottom:1px solid #ffffff12;padding:2px 0;}
+
+  </style>
 </head>
 <body>
 
@@ -20,14 +512,8 @@
     <div class="card">
       <h2>Process Time Input</h2>
       <div class="grid">
-        <div>
-          <label>Name Type</label>
-          <input type="text" id="typeName" placeholder="Contoh: TYPE A" />
-        </div>
-        <div>
-          <label>Job Title</label>
-          <input type="text" id="task" placeholder="Contoh: Pasang Baut" />
-        </div>
+        <div><label>Name Type</label><input type="text" id="typeName" placeholder="Contoh: TYPE A" /></div>
+        <div><label>Job Title</label><input type="text" id="task" placeholder="Contoh: Pasang Baut" /></div>
         <div>
           <label>Station Type</label>
           <select id="stationType">
@@ -66,7 +552,6 @@
       <div style="margin-top: 40px;">
         <h3 style="color: #1e3a8a; margin-bottom: 15px;">🏭 Interactive Assembly Layout</h3>
 
-        <!-- FLOATING TOOLBAR -->
         <div id="floatToolbar">
           <div class="ft-header" id="ftHeader">
             <div class="ft-title">🏭 LAYOUT TOOLS <span id="ftMinLabel" style="font-size:9px;opacity:0.7;font-weight:400;"></span></div>
@@ -83,10 +568,29 @@
                 <button class="ft-btn spawn-chute" onclick="spawnObject('chute')"><span class="ft-btn-icon">📥</span><span>Chute</span></button>
                 <button class="ft-btn spawn-palet" onclick="spawnObject('palet')"><span class="ft-btn-icon">🧱</span><span>Palet</span></button>
                 <button class="ft-btn spawn-conveyor" onclick="spawnObject('conveyor')"><span class="ft-btn-icon">➡️</span><span>Conveyor</span></button>
+                <button class="ft-btn" style="background:#e2e8f0;border-color:#64748b;color:#334155;" onclick="spawnObject('roller')"><span class="ft-btn-icon">⚙️</span><span>Roller</span></button>
                 <button class="ft-btn spawn-panah" onclick="spawnObject('panah')"><span class="ft-btn-icon">🏹</span><span>Panah</span></button>
                 <button class="ft-btn spawn-strapping" onclick="spawnObject('strapping')"><span class="ft-btn-icon">🔧</span><span>Strapping</span></button>
                 <button class="ft-btn spawn-laser" onclick="spawnObject('laser')"><span class="ft-btn-icon">🔦</span><span>Laser</span></button>
                 <button class="ft-btn spawn-txt" onclick="spawnObject('txt')"><span class="ft-btn-icon">📝</span><span>TXT</span></button>
+              </div>
+            </div>
+
+            <div class="ft-section">
+              <div class="ft-section-title">▶️ Simulasi Assembly</div>
+              <div class="sim-controls">
+                <button class="sim-start" onclick="startAssemblySimulation()">▶ START</button>
+                <button class="sim-pause" onclick="pauseAssemblySimulation()">Ⅱ PAUSE</button>
+                <button class="sim-stop" onclick="stopAssemblySimulation()">■ STOP</button>
+              </div>
+              <div class="sim-panel">
+                <div style="font-weight:900;margin-bottom:5px;" id="simStatusText">SIMULASI: STOP</div>
+                <div class="sim-stat-grid">
+                  <div class="sim-stat"><b id="simMade">0</b><span>Produk dibuat</span></div>
+                  <div class="sim-stat"><b id="simFinished">0</b><span>Produk selesai</span></div>
+                  <div class="sim-stat"><b id="simWip">0</b><span>WIP / Antrian</span></div>
+                </div>
+                <div class="sim-log" id="simLog"><div>Menunggu simulasi dimulai...</div></div>
               </div>
             </div>
 
@@ -110,6 +614,8 @@
                 <button class="ft-btn act-unlock" id="btnUnlock" onclick="unlockSelected()" title="Unlock"><span class="ft-btn-icon">🔓</span><span>Unlock</span></button>
                 <button class="ft-btn act-group" id="btnGroup" onclick="groupSelected()" title="Group"><span class="ft-btn-icon">👥</span><span>Group</span></button>
                 <button class="ft-btn act-ungroup" id="btnUngroup" onclick="ungroupSelected()" title="Ungroup"><span class="ft-btn-icon">👤</span><span>Ungroup</span></button>
+                <button class="ft-btn act-group" onclick="groupSelectedProcess()" title="Group OP/QC untuk proses paralel"><span class="ft-btn-icon">⚙️</span><span>Group OP/QC</span></button>
+                <button class="ft-btn act-ungroup" onclick="ungroupSelectedProcess()" title="Lepas Group OP/QC"><span class="ft-btn-icon">↗️</span><span>Ungroup OP/QC</span></button>
                 <button class="ft-btn act-delete" id="btnDeleteSel" onclick="deleteSelected()" title="Hapus"><span class="ft-btn-icon">🗑</span><span>Hapus</span></button>
                 <button class="ft-btn act-selectall" onclick="selectAllObjects()" title="Select All (Ctrl+A)"><span class="ft-btn-icon">☑️</span><span>All</span></button>
               </div>
@@ -203,7 +709,6 @@
     <div class="track-right">WEB DEVELOPER CHAREL JUNIOR RATTU &nbsp;&nbsp;&bull;&nbsp;&nbsp; PROCESS ENGINEERING TIME ANALYSIS SYSTEM &nbsp;&nbsp;&bull;&nbsp;&nbsp;</div>
   </div>
 
-  <!-- SETTING POPUP -->
   <div id="settingPopup">
     <div class="pop-header" id="popHeader">
       <span id="popTitle">⚙ Setting</span>
@@ -213,7 +718,6 @@
     <div class="pop-actions" id="popActions"></div>
   </div>
 
-  <!-- FLOATING WIDGET -->
   <button id="fwToggleBtn" onclick="toggleFloatingWidget()">🛠</button>
   <div id="floatingWidget">
     <div class="fw-header" id="fwDragHandle">
@@ -245,14 +749,1855 @@
     <div class="fw-resize-handle" id="fwResizeHandle">⤡</div>
   </div>
 
-  <div id="aiAssistantWidget" onclick="aiBicara('Halo, saya AI asisten Proses Engineering.')">
+  <div id="aiAssistantWidget" style="position:fixed;bottom:100px;right:25px;background:#1e3a8a;color:white;padding:12px 16px;border-radius:50px 50px 10px 50px;box-shadow:0 10px 25px rgba(0,0,0,0.3);z-index:10000;display:flex;align-items:center;gap:10px;max-width:250px;border:2px solid #f59e0b;cursor:pointer;" onclick="aiBicara('Halo, saya AI asisten Proses Engineering.')">
     <div style="font-size:24px;animation:bounce 2s infinite;">🤖</div>
     <div>
       <h5 style="margin:0;font-size:11px;color:#f59e0b;font-weight:bold;">AI ASSISTANT</h5>
       <p id="aiSpeechBubble" style="margin:3px 0 0 0;font-size:10px;color:#cbd5e1;line-height:1.3;">Online & Siap Membantu</p>
     </div>
   </div>
+  <style>@keyframes bounce{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}</style>
 
-  <script src="script.js"></script>
+  <script>
+    // ============================================================
+    // STATE GLOBAL
+    // ============================================================
+    let dataList = JSON.parse(localStorage.getItem('peData')) || [];
+    let currentType = localStorage.getItem('peType') || "";
+    let layoutItems = JSON.parse(localStorage.getItem('peLayoutItems')) || [];
+    let selectedObjId = null;
+    let selectedObjIds = [];
+    let editModeObjId = null;
+    let groupCounter = parseInt(localStorage.getItem('peGroupCounter')) || 1;
+
+    const AUTO_START_X = 15, AUTO_START_Y = 15, AUTO_SIZE = 60;
+    const AUTO_GAP_Y = 70, AUTO_MAX_ROWS_PER_COL = 8, AUTO_GAP_X = 75;
+
+    let historyStack = [], historyIndex = -1;
+    const HISTORY_LIMIT = 30;
+    let isRestoringHistory = false;
+
+    let snapEnabled = localStorage.getItem('peSnapEnabled') !== 'false';
+    const SNAP_GRID = 20, SNAP_TOLERANCE = 5;
+    let clipboard = [];
+    let spawnOffsetCounter = 0;
+
+    function saveToStorage() {
+      localStorage.setItem('peData', JSON.stringify(dataList));
+      localStorage.setItem('peType', currentType);
+      localStorage.setItem('peLayoutItems', JSON.stringify(layoutItems));
+      localStorage.setItem('peGroupCounter', groupCounter);
+    }
+
+    function toggleSnap() {
+      snapEnabled = !snapEnabled;
+      localStorage.setItem('peSnapEnabled', snapEnabled);
+      const btn = document.getElementById('btnSnapToggle');
+      const lbl = document.getElementById('snapLabel');
+      if (btn) btn.classList.toggle('snap-active', snapEnabled);
+      if (lbl) lbl.textContent = 'Snap: ' + (snapEnabled ? 'ON' : 'OFF');
+    }
+    function snapValue(v) {
+      if (!snapEnabled) return v;
+      const nearest = Math.round(v / SNAP_GRID) * SNAP_GRID;
+      return Math.abs(v - nearest) <= SNAP_TOLERANCE ? nearest : v;
+    }
+
+    // AI
+    let _aiTimer = null;
+    function aiBicara(msg) {
+      const el = document.getElementById('aiSpeechBubble');
+      if (!el) return;
+      el.textContent = msg;
+      if (_aiTimer) clearTimeout(_aiTimer);
+      _aiTimer = setTimeout(() => { el.textContent = 'Online & Siap Membantu'; }, 5000);
+    }
+
+    // HISTORY
+    function snapshotLayout() { return JSON.stringify({ layoutItems, groupCounter }); }
+    function pushHistory() {
+      if (isRestoringHistory) return;
+      const snap = snapshotLayout();
+      if (historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+      historyStack = historyStack.slice(0, historyIndex + 1);
+      historyStack.push(snap);
+      if (historyStack.length > HISTORY_LIMIT) historyStack.shift();
+      historyIndex = historyStack.length - 1;
+      updateUndoRedoButtons();
+    }
+    function restoreFromSnapshot(snap) {
+      isRestoringHistory = true;
+      const obj = JSON.parse(snap);
+      layoutItems = obj.layoutItems;
+      groupCounter = obj.groupCounter || 1;
+      saveToStorage(); renderLayout();
+      selectedObjIds = selectedObjIds.filter(id => layoutItems.some(i => String(i.id) === String(id)));
+      updateSelectionVisuals(); updateUndoRedoButtons();
+      setTimeout(() => { isRestoringHistory = false; }, 50);
+    }
+    function undoAction() { if (historyIndex <= 0) return; historyIndex--; restoreFromSnapshot(historyStack[historyIndex]); }
+    function redoAction() { if (historyIndex >= historyStack.length - 1) return; historyIndex++; restoreFromSnapshot(historyStack[historyIndex]); }
+    function updateUndoRedoButtons() {
+      const bU = document.getElementById('btnUndo'), bR = document.getElementById('btnRedo');
+      if (bU) bU.disabled = historyIndex <= 0;
+      if (bR) bR.disabled = historyIndex >= historyStack.length - 1;
+    }
+
+    // ICONS
+    const ITEM_ICONS = {
+      meja: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="3" rx="1" fill="currentColor"/><line x1="5" y1="11" x2="5" y2="20"/><line x1="19" y1="11" x2="19" y2="20"/></svg>`,
+      op: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4" fill="currentColor" stroke="none"/><path d="M4 21v-2a8 8 0 0 1 16 0v2" fill="currentColor" stroke="none"/></svg>`,
+      qc: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="8 12 11 15 16 9" stroke-width="2.5"/></svg>`,
+      chute: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6 L18 6 L14 14 L8 14 Z" fill="currentColor" opacity="0.7"/><line x1="9" y1="14" x2="9" y2="20"/><line x1="13" y1="14" x2="13" y2="20"/></svg>`,
+      palet: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="1" fill="currentColor" opacity="0.6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="9" y1="8" x2="9" y2="20"/><line x1="15" y1="8" x2="15" y2="20"/></svg>`,
+      panah: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>`,
+      strapping: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10" width="18" height="10" rx="1" fill="currentColor" opacity="0.5"/><path d="M7 10 V5 Q12 2 17 5 V10" stroke-width="2.2"/><line x1="10" y1="10" x2="10" y2="20"/><line x1="14" y1="10" x2="14" y2="20"/></svg>`,
+      laser: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="6" rx="1" fill="currentColor" opacity="0.5"/><line x1="12" y1="9" x2="12" y2="16" stroke="#dc2626" stroke-width="2.5"/><line x1="8" y1="16" x2="16" y2="16" stroke="#dc2626" stroke-width="2"/><circle cx="12" cy="19" r="1.5" fill="#dc2626" stroke="none"/></svg>`,
+      txt: `<svg class="obj-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/></svg>`
+    };
+
+    // FLOATING TOOLBAR
+    const floatToolbar = document.getElementById('floatToolbar');
+    const ftToggleBtn = document.getElementById('ftToggleBtn');
+    const ftHeader = document.getElementById('ftHeader');
+
+    function ftMinimize() {
+      floatToolbar.classList.toggle('minimized');
+      const lbl = document.getElementById('ftMinLabel');
+      if (lbl) lbl.textContent = floatToolbar.classList.contains('minimized') ? '(minimized)' : '';
+    }
+    function ftClose() { floatToolbar.classList.add('hidden'); ftToggleBtn.classList.add('show'); }
+    function ftShow() { floatToolbar.classList.remove('hidden'); ftToggleBtn.classList.remove('show'); }
+
+    (function initFtDrag() {
+      let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      function start(cx, cy) {
+        dragging = true; sx = cx; sy = cy;
+        const r = floatToolbar.getBoundingClientRect();
+        ox = r.left; oy = r.top;
+        floatToolbar.style.left = ox + 'px';
+        floatToolbar.style.top = oy + 'px';
+        floatToolbar.style.transform = 'none';
+      }
+      function move(cx, cy) {
+        if (!dragging) return;
+        const nx = Math.max(5, Math.min(window.innerWidth - floatToolbar.offsetWidth - 5, ox + cx - sx));
+        const ny = Math.max(5, Math.min(window.innerHeight - floatToolbar.offsetHeight - 5, oy + cy - sy));
+        floatToolbar.style.left = nx + 'px'; floatToolbar.style.top = ny + 'px';
+      }
+      ftHeader.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.ft-controls')) return;
+        start(e.clientX, e.clientY);
+        document.addEventListener('mousemove', onM);
+        document.addEventListener('mouseup', onU);
+        e.preventDefault();
+      });
+      ftHeader.addEventListener('touchstart', (e) => {
+        if (e.target.closest('.ft-controls')) return;
+        const t = e.touches[0];
+        start(t.clientX, t.clientY);
+        document.addEventListener('touchmove', onMT, { passive: false });
+        document.addEventListener('touchend', onUT);
+        document.addEventListener('touchcancel', onUT);
+      }, { passive: true });
+      function onM(e) { move(e.clientX, e.clientY); }
+      function onMT(e) { const t = e.touches[0]; move(t.clientX, t.clientY); e.preventDefault(); }
+      function onU() { dragging = false; document.removeEventListener('mousemove', onM); document.removeEventListener('mouseup', onU); }
+      function onUT() { dragging = false; document.removeEventListener('touchmove', onMT); document.removeEventListener('touchend', onUT); document.removeEventListener('touchcancel', onUT); }
+    })();
+
+    // SPAWN
+    function spawnObject(type) {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum menambah object.'); return; }
+      const id = type + '-' + Date.now() + '-' + Math.floor(Math.random()*1000);
+      const baseX = 150 + (spawnOffsetCounter * 25) % 400;
+      const baseY = 100 + (spawnOffsetCounter * 25) % 250;
+      spawnOffsetCounter++;
+      const defaults = {
+        meja: { w: 80, h: 50 }, chute: { w: 60, h: 80 }, palet: { w: 70, h: 60 },
+        conveyor: { w: 400, h: 45 }, roller: { w: 260, h: 42 }, panah: { w: 80, h: 40 },
+        strapping: { w: 100, h: 80 }, laser: { w: 100, h: 80 }, txt: { w: 150, h: 60 }
+      };
+      const def = defaults[type] || { w: 60, h: 60 };
+      const item = { id, type, x: snapValue(baseX), y: snapValue(baseY), width: def.w, height: def.h, rotation: 0 };
+      if (type === 'conveyor') { item.speed = 0.5; item.animating = true; }
+      if (type === 'roller') { item.speed = 0.5; item.animating = false; }
+      if (type === 'txt') { item.text = 'Catatan baru...'; item.fontSize = 14; item.fontColor = '#78350f'; item.bgColor = '#fef3c7'; item.fontFamily = 'Arial'; }
+      layoutItems.push(item);
+      saveToStorage(); renderLayout(); pushHistory();
+    }
+
+    function applyConveyorState(item) {
+      const el = document.querySelector(`.layout-object[data-id="${item.id}"]`);
+      if (!el) return;
+      const statusEl = el.querySelector('.conveyor-status');
+      if (item.animating !== false) {
+        el.classList.add('animating');
+        const speed = parseFloat(item.speed) || 0.5;
+        el.style.animationDuration = Math.max(0.3, 1 / speed) + 's';
+        if (statusEl) { statusEl.className = 'conveyor-status on'; statusEl.textContent = 'ON'; }
+      } else {
+        el.classList.remove('animating');
+        el.style.animationDuration = '';
+        el.style.backgroundPosition = '0 0';
+        if (statusEl) { statusEl.className = 'conveyor-status off'; statusEl.textContent = 'OFF'; }
+      }
+    }
+
+    // RENDER LAYOUT
+    function renderLayout() {
+      const wrapper = document.getElementById('layoutContentWrapper');
+      if (!wrapper) return;
+      wrapper.querySelectorAll('.layout-object').forEach(el => el.remove());
+
+      layoutItems = layoutItems.filter(item => {
+        if (!String(item.id).startsWith('auto-')) return true;
+        const idx = parseInt(String(item.id).replace('auto-', ''));
+        return !isNaN(idx) && idx < dataList.length;
+      });
+
+      const autoObjects = [];
+      dataList.forEach((dataItem, index) => {
+        const autoId = 'auto-' + index;
+        let saved = layoutItems.find(i => String(i.id) === autoId);
+        if (!saved) {
+          saved = {
+            id: autoId, type: dataItem.stationType === 'QC' ? 'qc' : 'op',
+            x: AUTO_START_X, y: AUTO_START_Y + (index % AUTO_MAX_ROWS_PER_COL) * AUTO_GAP_Y,
+            width: AUTO_SIZE, height: AUTO_SIZE, rotation: 0
+          };
+          layoutItems.push(saved);
+        }
+        const col = Math.floor(index / AUTO_MAX_ROWS_PER_COL);
+        const row = index % AUTO_MAX_ROWS_PER_COL;
+        if (saved.customX === undefined || saved.customY === undefined) {
+          saved.x = AUTO_START_X + col * AUTO_GAP_X;
+          saved.y = AUTO_START_Y + row * AUTO_GAP_Y;
+        } else { saved.x = saved.customX; saved.y = saved.customY; }
+        saved.station = dataItem.station;
+        saved.maxTime = dataItem.biggest;
+        saved.type = dataItem.stationType === 'QC' ? 'qc' : 'op';
+        autoObjects.push(saved);
+      });
+
+      layoutItems.forEach(item => { if (!String(item.id).startsWith('auto-')) createObjectElement(wrapper, item); });
+      autoObjects.forEach(item => createObjectElement(wrapper, item));
+
+      const hint = document.getElementById('emptyHint');
+      if (hint) hint.style.display = (layoutItems.length > 0 || dataList.length > 0) ? 'none' : 'block';
+
+      saveToStorage(); updateSelectionVisuals();
+    }
+
+    function createObjectElement(parent, item) {
+      const el = document.createElement('div');
+      el.className = 'layout-object obj-' + item.type;
+      el.id = 'obj-' + item.id;
+      el.dataset.id = item.id;
+      el.dataset.type = item.type;
+      const x = item.x || 0, y = item.y || 0;
+      const w = item.width || 60, h = item.height || 60;
+      const rot = item.rotation || 0;
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      el.style.width = w + 'px'; el.style.height = h + 'px';
+      el.style.transform = `rotate(${rot}deg)`;
+      el.style.transformOrigin = 'center center';
+
+      if (item.locked) el.classList.add('locked');
+      if (item.processGroupId) { el.classList.add('process-grouped'); el.dataset.processGroupLabel = 'PARALLEL'; }
+      if (item.groupId) {
+        el.classList.add('grouped');
+        el.dataset.groupLabel = item.groupId;
+        if (item.groupLocked) el.classList.add('group-locked');
+      }
+
+      let innerHTML = '<div class="obj-inner">';
+      if (item.type === 'conveyor') {
+        if (item.animating !== false) {
+          el.classList.add('animating');
+          const speed = parseFloat(item.speed) || 0.5;
+          el.style.animationDuration = Math.max(0.3, 1 / speed) + 's';
+        }
+        const isOn = item.animating !== false;
+        innerHTML += `<div class="conveyor-status ${isOn?'on':'off'}">${isOn?'ON':'OFF'}</div>`;
+        innerHTML += `<div class="conveyor-belt-label">CONVEYOR</div>`;
+      } else if (item.type === 'roller') {
+        innerHTML += `<div class="conveyor-belt-label">ROLLER · PUSH</div>`;
+      } else if (item.type === 'txt') {
+        const fs = item.fontSize || 14, fc = item.fontColor || '#78350f';
+        const bg = item.bgColor || '#fef3c7', ff = item.fontFamily || 'Arial';
+        el.style.background = bg; el.style.borderColor = fc;
+        const innerStyle = `font-size:${fs}px;color:${fc};font-family:'${ff}',Arial,sans-serif;`;
+        innerHTML += `<div class="txt-content" style="${innerStyle}">${escapeHtml(item.text || '')}</div>`;
+      } else {
+        const labelMap = { meja: 'MEJA', chute: 'CHUTE', palet: 'PALET', op: 'OP', qc: 'QC', panah: 'ARAH', strapping: 'STRAPPING', laser: 'LASER' };
+        let label = labelMap[item.type] || item.type.toUpperCase();
+        let sub = '';
+        if (item.type === 'op' || item.type === 'qc') {
+          label = (item.type === 'qc' ? 'QC ' : 'OP ') + (item.station || '');
+          if (item.maxTime !== undefined) sub = parseFloat(item.maxTime).toFixed(2) + 's';
+        }
+        innerHTML += ITEM_ICONS[item.type] || '';
+        innerHTML += `<div class="obj-label">${label}</div>`;
+        if (sub) innerHTML += `<div class="obj-sub">${sub}</div>`;
+      }
+      innerHTML += '</div>';
+      el.innerHTML = innerHTML;
+      parent.appendChild(el);
+
+      if (item.type !== 'op' && item.type !== 'qc') {
+        const handle = document.createElement('div');
+        handle.className = 'resize-handle';
+        handle.dataset.id = item.id;
+        handle.addEventListener('mousedown', startResizeMouse);
+        handle.addEventListener('touchstart', startResizeTouch, { passive: false });
+        el.appendChild(handle);
+      }
+      el.addEventListener('mousedown', startDragMouse);
+      el.addEventListener('touchstart', startDragTouch, { passive: false });
+
+      if (selectedObjId === item.id) el.classList.add('selected');
+      if (editModeObjId === item.id) el.classList.add('edit-mode');
+      if (selectedObjIds.includes(item.id)) el.classList.add('multi-selected');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    // SELECTION
+    function updateSelectionVisuals() {
+      document.querySelectorAll('.layout-object').forEach(el => {
+        el.classList.toggle('multi-selected', selectedObjIds.includes(el.dataset.id));
+      });
+      const hasSel = selectedObjIds.length > 0;
+      ['btnLock','btnUnlock','btnUngroup','btnDeleteSel','btnCopy'].forEach(id => {
+        const b = document.getElementById(id); if (b) b.disabled = !hasSel;
+      });
+      const bGroup = document.getElementById('btnGroup');
+      if (bGroup) bGroup.disabled = selectedObjIds.length < 2;
+      const bPaste = document.getElementById('btnPaste');
+      if (bPaste) bPaste.disabled = clipboard.length === 0;
+    }
+    function clearSelection() { selectedObjIds = []; selectedObjId = null; updateSelectionVisuals(); }
+    function selectAllObjects() {
+      selectedObjIds = layoutItems.filter(i => !i.locked && !i.groupLocked).map(i => i.id);
+      selectedObjId = null; updateSelectionVisuals();
+    }
+    function addToSelection(id) { if (!selectedObjIds.includes(id)) selectedObjIds.push(id); updateSelectionVisuals(); }
+    function removeFromSelection(id) { selectedObjIds = selectedObjIds.filter(x => x !== id); updateSelectionVisuals(); }
+
+    // COPY / PASTE
+    function copySelected() {
+      if (selectedObjIds.length === 0) return;
+      clipboard = [];
+      selectedObjIds.forEach(id => {
+        const it = layoutItems.find(i => String(i.id) === String(id));
+        if (!it || it.locked || it.groupLocked) return;
+        clipboard.push(JSON.parse(JSON.stringify(it)));
+      });
+      if (clipboard.length === 0) { aiBicara('Object terkunci tidak bisa di-copy'); return; }
+      updateSelectionVisuals();
+      aiBicara(clipboard.length + ' object di-copy');
+    }
+    function pasteObjects() {
+      if (clipboard.length === 0) { aiBicara('Clipboard kosong'); return; }
+      const canvas = document.getElementById('layoutCanvas');
+      let pasteX, pasteY;
+      if (window._lastCursorCanvas) { pasteX = window._lastCursorCanvas.x; pasteY = window._lastCursorCanvas.y; }
+      else { pasteX = canvas.scrollLeft + canvas.clientWidth / 2 - 100; pasteY = canvas.scrollTop + canvas.clientHeight / 2 - 100; }
+      const newIds = [];
+      clipboard.forEach((orig, idx) => {
+        const copy = JSON.parse(JSON.stringify(orig));
+        copy.id = copy.type + '-' + Date.now() + '-' + Math.floor(Math.random()*1000) + '-' + idx;
+        copy.locked = false; copy.groupLocked = false; delete copy.groupId;
+        copy.x = snapValue(Math.max(0, pasteX + idx * 10));
+        copy.y = snapValue(Math.max(0, pasteY + idx * 10));
+        layoutItems.push(copy); newIds.push(copy.id);
+      });
+      saveToStorage(); renderLayout();
+      selectedObjIds = newIds; selectedObjId = null;
+      updateSelectionVisuals(); pushHistory();
+      aiBicara(clipboard.length + ' object di-paste');
+    }
+    document.addEventListener('mousemove', (e) => {
+      const canvas = document.getElementById('layoutCanvas');
+      if (!canvas) return;
+      const r = canvas.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        window._lastCursorCanvas = { x: e.clientX - r.left + canvas.scrollLeft, y: e.clientY - r.top + canvas.scrollTop };
+      }
+    });
+
+    // TAP
+    let tapCount = 0, tapTimer = null, tapTargetId = null, lastTapTime = 0;
+    function handleTap(el) {
+      const id = el.dataset.id;
+      if (!id) return;
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (!item || item.locked || item.groupLocked) return;
+      const now = Date.now();
+      if (tapTargetId !== id) {
+        tapCount = 0; tapTargetId = id;
+        if (tapTimer) clearTimeout(tapTimer);
+      }
+      tapCount++;
+      el.classList.remove('tap-flash-1','tap-flash-2');
+      void el.offsetWidth;
+      if (tapCount === 1) el.classList.add('tap-flash-1');
+      else if (tapCount === 2) { el.classList.remove('tap-flash-1'); el.classList.add('tap-flash-2'); }
+      if (tapCount === 2) {
+        if (now - lastTapTime < 600) {
+          enterEditMode(id); tapCount = 0; tapTargetId = null;
+          if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+          lastTapTime = 0; return;
+        }
+      }
+      if (tapCount >= 3) {
+        tapCount = 0; tapTargetId = null;
+        if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+        lastTapTime = 0;
+        openSettingPopup(id); return;
+      }
+      lastTapTime = now;
+      if (tapTimer) clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { tapCount = 0; tapTargetId = null; tapTimer = null; lastTapTime = 0; }, 1200);
+    }
+    function clearTapTimer() {
+      if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+      tapCount = 0; tapTargetId = null; lastTapTime = 0;
+    }
+
+    // DRAG
+    let dragActive = null, dragOffsetX = 0, dragOffsetY = 0;
+    let dragStartX0 = 0, dragStartY0 = 0;
+    // Simpan koordinat asli object saat drag dimulai agar rotasi tidak menggeser titik acuan.
+    let dragOriginX = 0, dragOriginY = 0;
+    let isDragJustHappened = false, _dragJustResetTimer = null;
+    let multiDragGroup = [];
+    let _lastMouseDownId = null, _lastMouseDownTime = 0;
+
+    function markDragJustHappened() {
+      isDragJustHappened = true;
+      if (_dragJustResetTimer) clearTimeout(_dragJustResetTimer);
+      _dragJustResetTimer = setTimeout(() => { isDragJustHappened = false; _dragJustResetTimer = null; }, 400);
+    }
+
+    function startDragMouse(e) {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum mengubah layout.'); return; }
+      if (e.target.classList.contains('resize-handle')) return;
+      const el = e.currentTarget;
+      const id = el.dataset.id;
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (!item) return;
+      if (item.locked || item.groupLocked) { markDragJustHappened(); return; }
+      const now = Date.now();
+      const isDouble = (_lastMouseDownId === id) && (now - _lastMouseDownTime < 350);
+      _lastMouseDownId = id; _lastMouseDownTime = now;
+      if (isDouble) { _lastMouseDownId = null; _lastMouseDownTime = 0; enterEditMode(id); markDragJustHappened(); return; }
+      if (e.ctrlKey || e.metaKey) {
+        if (selectedObjIds.includes(id)) removeFromSelection(id); else addToSelection(id);
+        markDragJustHappened(); return;
+      }
+      if (!(selectedObjIds.length > 1 && selectedObjIds.includes(id))) {
+        if (!selectedObjIds.includes(id)) { selectedObjIds = [id]; updateSelectionVisuals(); }
+      }
+      selectedObjId = id;
+      dragActive = el; isDragJustHappened = false;
+      // Gunakan posisi CSS asli (unrotated), bukan bounding box hasil transform/rotasi.
+      dragOriginX = Number.isFinite(Number(item.x)) ? Number(item.x) : (parseFloat(el.style.left) || 0);
+      dragOriginY = Number.isFinite(Number(item.y)) ? Number(item.y) : (parseFloat(el.style.top) || 0);
+      dragStartX0 = e.clientX; dragStartY0 = e.clientY;
+      multiDragGroup = [];
+      const idsToDrag = selectedObjIds.includes(id) ? selectedObjIds : [id];
+      idsToDrag.forEach(oid => {
+        const it = layoutItems.find(i => String(i.id) === String(oid));
+        if (it && !it.locked && !it.groupLocked && String(oid) !== String(id)) {
+          multiDragGroup.push({ id: oid, startX: it.x || 0, startY: it.y || 0 });
+        }
+      });
+      document.addEventListener('mousemove', onDragMouse);
+      document.addEventListener('mouseup', endDragMouse);
+    }
+
+    function startDragTouch(e) {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum mengubah layout.'); return; }
+      if (e.target.classList.contains('resize-handle')) return;
+      const el = e.currentTarget;
+      const id = el.dataset.id;
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (!item) return;
+      if (item.locked || item.groupLocked) { markDragJustHappened(); return; }
+      const now = Date.now();
+      const isDouble = (_lastMouseDownId === id) && (now - _lastMouseDownTime < 350);
+      _lastMouseDownId = id; _lastMouseDownTime = now;
+      if (isDouble) { _lastMouseDownId = null; _lastMouseDownTime = 0; enterEditMode(id); markDragJustHappened(); return; }
+      const touch = e.touches[0];
+      dragActive = el; isDragJustHappened = false;
+      // Titik acuan sama untuk mouse dan touch, termasuk object yang diputar.
+      dragOriginX = Number.isFinite(Number(item.x)) ? Number(item.x) : (parseFloat(el.style.left) || 0);
+      dragOriginY = Number.isFinite(Number(item.y)) ? Number(item.y) : (parseFloat(el.style.top) || 0);
+      dragStartX0 = touch.clientX; dragStartY0 = touch.clientY;
+      if (!(selectedObjIds.length > 1 && selectedObjIds.includes(id))) {
+        if (!selectedObjIds.includes(id)) { selectedObjIds = [id]; updateSelectionVisuals(); }
+      }
+      selectedObjId = id;
+      multiDragGroup = [];
+      const idsToDrag = selectedObjIds.includes(id) ? selectedObjIds : [id];
+      idsToDrag.forEach(oid => {
+        const it = layoutItems.find(i => String(i.id) === String(oid));
+        if (it && !it.locked && !it.groupLocked && String(oid) !== String(id)) {
+          multiDragGroup.push({ id: oid, startX: it.x || 0, startY: it.y || 0 });
+        }
+      });
+      document.addEventListener('touchmove', onDragTouch, { passive: false });
+      document.addEventListener('touchend', endDragTouch);
+      document.addEventListener('touchcancel', endDragTouch);
+    }
+
+    function onDragMouse(e) {
+      if (!dragActive) return;
+      const dx = Math.abs(e.clientX - dragStartX0), dy = Math.abs(e.clientY - dragStartY0);
+      if (dx > 4 || dy > 4) { markDragJustHappened(); clearTapTimer(); e.preventDefault(); }
+      moveDraggedObject(e.clientX, e.clientY);
+    }
+    function onDragTouch(e) {
+      if (!dragActive) return;
+      const t = e.touches[0];
+      const dx = Math.abs(t.clientX - dragStartX0), dy = Math.abs(t.clientY - dragStartY0);
+      if (dx > 6 || dy > 6) { markDragJustHappened(); clearTapTimer(); moveDraggedObject(t.clientX, t.clientY); e.preventDefault(); }
+    }
+    function moveDraggedObject(clientX, clientY) {
+      if (!dragActive) return;
+      const wrapper = document.getElementById('layoutContentWrapper');
+      if (!wrapper) return;
+      // Pindahkan berdasarkan delta pointer. Cara ini stabil untuk object yang diputar,
+      // saat canvas di-scroll, dan ketika beberapa object dipindahkan bersama.
+      let newX = dragOriginX + (clientX - dragStartX0);
+      let newY = dragOriginY + (clientY - dragStartY0);
+      newX = Math.max(0, newX); newY = Math.max(0, newY);
+      const snappedX = snapValue(newX), snappedY = snapValue(newY);
+      dragActive.style.left = snappedX + 'px';
+      dragActive.style.top = snappedY + 'px';
+      const mainItem = layoutItems.find(i => String(i.id) === String(dragActive.dataset.id));
+      if (mainItem) {
+        const delta = { x: snappedX - (mainItem.x || 0), y: snappedY - (mainItem.y || 0) };
+        multiDragGroup.forEach(g => {
+          const it = layoutItems.find(i => String(i.id) === String(g.id));
+          const el = document.querySelector(`.layout-object[data-id="${g.id}"]`);
+          if (it && el) {
+            const gx = snapEnabled ? snapValue(g.startX + delta.x) : g.startX + delta.x;
+            const gy = snapEnabled ? snapValue(g.startY + delta.y) : g.startY + delta.y;
+            el.style.left = Math.max(0, gx) + 'px';
+            el.style.top = Math.max(0, gy) + 'px';
+          }
+        });
+      }
+    }
+    function commitDragPositions() {
+      if (!dragActive) return;
+      const id = dragActive.dataset.id;
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (item) {
+        const px = parseInt(dragActive.style.left) || 0;
+        const py = parseInt(dragActive.style.top) || 0;
+        if (String(id).startsWith('auto-')) { item.customX = px; item.customY = py; }
+        else { item.x = px; item.y = py; }
+        multiDragGroup.forEach(g => {
+          const it = layoutItems.find(i => String(i.id) === String(g.id));
+          const el = document.querySelector(`.layout-object[data-id="${g.id}"]`);
+          if (it && el) {
+            const nx = parseInt(el.style.left) || 0;
+            const ny = parseInt(el.style.top) || 0;
+            if (String(g.id).startsWith('auto-')) { it.customX = nx; it.customY = ny; }
+            else { it.x = nx; it.y = ny; }
+          }
+        });
+        if (item.type === 'conveyor') applyConveyorState(item);
+        saveToStorage(); pushHistory();
+      }
+    }
+    function endDragMouse() {
+      commitDragPositions();
+      dragActive = null; multiDragGroup = [];
+      document.removeEventListener('mousemove', onDragMouse);
+      document.removeEventListener('mouseup', endDragMouse);
+    }
+    function endDragTouch() {
+      commitDragPositions();
+      dragActive = null; multiDragGroup = [];
+      document.removeEventListener('touchmove', onDragTouch);
+      document.removeEventListener('touchend', endDragTouch);
+      document.removeEventListener('touchcancel', endDragTouch);
+    }
+
+    // GLOBAL CLICK
+    document.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
+      const obj = e.target.closest('.layout-object');
+      if (!obj) {
+        if (!e.target.closest('#floatToolbar') && !e.target.closest('#settingPopup') &&
+            !e.target.closest('#floatingWidget') && !e.target.closest('.layout-editor-area')) {
+          if (selectedObjIds.length > 0) clearSelection();
+        }
+        return;
+      }
+      if (e.target.classList.contains('resize-handle')) return;
+      if (isDragJustHappened) { isDragJustHappened = false; return; }
+      if (editModeObjId && String(editModeObjId) === String(obj.dataset.id)) return;
+      const id = obj.dataset.id;
+      if (e.ctrlKey || e.metaKey) {
+        if (selectedObjIds.includes(id)) removeFromSelection(id); else addToSelection(id);
+        return;
+      }
+      selectedObjIds = [id]; selectedObjId = id;
+      updateSelectionVisuals();
+      handleTap(obj);
+    });
+    document.addEventListener('dblclick', (e) => {
+      if (!(e.target instanceof Element)) return;
+      const obj = e.target.closest('.layout-object');
+      if (!obj || e.target.classList.contains('resize-handle')) return;
+      if (isDragJustHappened) return;
+      const item = layoutItems.find(i => String(i.id) === String(obj.dataset.id));
+      if (item && (item.locked || item.groupLocked)) return;
+      enterEditMode(obj.dataset.id);
+    });
+
+    // RESIZE
+    let resizeActive = null, resizeStartX = 0, resizeStartY = 0, resizeStartW = 0, resizeStartH = 0;
+    function startResizeMouse(e) {
+      e.stopPropagation();
+      const el = e.currentTarget.parentElement;
+      const item = layoutItems.find(i => String(i.id) === String(el.dataset.id));
+      if (item && (item.locked || item.groupLocked)) return;
+      resizeActive = el;
+      resizeStartX = e.clientX; resizeStartY = e.clientY;
+      resizeStartW = parseInt(el.style.width) || 60;
+      resizeStartH = parseInt(el.style.height) || 60;
+      document.addEventListener('mousemove', onResizeMouse);
+      document.addEventListener('mouseup', endResizeMouse);
+      e.preventDefault();
+    }
+    function startResizeTouch(e) {
+      e.stopPropagation();
+      const el = e.currentTarget.parentElement;
+      const item = layoutItems.find(i => String(i.id) === String(el.dataset.id));
+      if (item && (item.locked || item.groupLocked)) return;
+      const touch = e.touches[0];
+      resizeActive = el;
+      resizeStartX = touch.clientX; resizeStartY = touch.clientY;
+      resizeStartW = parseInt(el.style.width) || 60;
+      resizeStartH = parseInt(el.style.height) || 60;
+      document.addEventListener('touchmove', onResizeTouch, { passive: false });
+      document.addEventListener('touchend', endResizeTouch);
+      document.addEventListener('touchcancel', endResizeTouch);
+      e.preventDefault();
+    }
+    function onResizeMouse(e) { if (!resizeActive) return; applyResize(e.clientX, e.clientY); }
+    function onResizeTouch(e) { if (!resizeActive) return; applyResize(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }
+    function applyResize(cx, cy) {
+      const dx = cx - resizeStartX, dy = cy - resizeStartY;
+      const newW = Math.max(30, resizeStartW + dx);
+      const newH = Math.max(30, resizeStartH + dy);
+      resizeActive.style.width = newW + 'px';
+      resizeActive.style.height = newH + 'px';
+    }
+    function endResizeMouse() {
+      if (resizeActive) {
+        const id = resizeActive.dataset.id;
+        const item = layoutItems.find(i => String(i.id) === String(id));
+        if (item) {
+          item.width = parseInt(resizeActive.style.width) || 60;
+          item.height = parseInt(resizeActive.style.height) || 60;
+          saveToStorage(); pushHistory();
+        }
+      }
+      resizeActive = null;
+      document.removeEventListener('mousemove', onResizeMouse);
+      document.removeEventListener('mouseup', endResizeMouse);
+    }
+    function endResizeTouch() {
+      if (resizeActive) {
+        const id = resizeActive.dataset.id;
+        const item = layoutItems.find(i => String(i.id) === String(id));
+        if (item) {
+          item.width = parseInt(resizeActive.style.width) || 60;
+          item.height = parseInt(resizeActive.style.height) || 60;
+          saveToStorage(); pushHistory();
+        }
+      }
+      resizeActive = null;
+      document.removeEventListener('touchmove', onResizeTouch);
+      document.removeEventListener('touchend', endResizeTouch);
+      document.removeEventListener('touchcancel', endResizeTouch);
+    }
+
+    // EDIT MODE
+    function enterEditMode(id) {
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (!item || item.type === 'op' || item.type === 'qc') return;
+      if (item.locked || item.groupLocked) return;
+      editModeObjId = id;
+      document.querySelectorAll('.layout-object').forEach(el => {
+        el.classList.toggle('edit-mode', String(el.dataset.id) === String(id));
+      });
+    }
+    function exitEditMode() {
+      editModeObjId = null;
+      document.querySelectorAll('.layout-object').forEach(el => el.classList.remove('edit-mode'));
+    }
+
+    // LOCK & GROUP
+    function lockSelected() {
+      if (selectedObjIds.length === 0) return;
+      selectedObjIds.forEach(id => {
+        const it = layoutItems.find(i => String(i.id) === String(id));
+        if (it) it.locked = true;
+      });
+      saveToStorage(); renderLayout(); pushHistory();
+    }
+    function unlockSelected() {
+      if (selectedObjIds.length === 0) return;
+      selectedObjIds.forEach(id => {
+        const it = layoutItems.find(i => String(i.id) === String(id));
+        if (it) { it.locked = false; it.groupLocked = false; }
+      });
+      saveToStorage(); renderLayout(); pushHistory();
+    }
+    function groupSelected() {
+      if (selectedObjIds.length < 2) return;
+      const groupId = 'G' + groupCounter++;
+      selectedObjIds.forEach(id => {
+        const it = layoutItems.find(i => String(i.id) === String(id));
+        if (it) it.groupId = groupId;
+      });
+      saveToStorage(); renderLayout(); pushHistory();
+    }
+    function ungroupSelected() {
+      if (selectedObjIds.length === 0) return;
+      selectedObjIds.forEach(id => {
+        const it = layoutItems.find(i => String(i.id) === String(id));
+        if (it) { delete it.groupId; delete it.groupLocked; }
+      });
+      saveToStorage(); renderLayout(); pushHistory();
+    }
+    // Group proses: resource OP atau QC paralel untuk satu tahapan proses.
+    function groupSelectedProcess() {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { alert('Stop simulasi sebelum mengubah Group OP/QC.'); return; }
+      const chosen=selectedObjIds.map(id=>layoutItems.find(i=>String(i.id)===String(id))).filter(Boolean);
+      const stations=chosen.filter(i=>i.type==='op'||i.type==='qc');
+      if(stations.length<2 || stations.length!==chosen.length){alert('Pilih minimal 2 objek OP saja atau minimal 2 objek QC saja.');return;}
+      if(new Set(stations.map(i=>i.type)).size!==1){alert('OP dan QC tidak bisa digabung dalam satu Group OP/QC.');return;}
+      if(stations.some(i=>i.processGroupId)){alert('Ada station yang sudah masuk Group OP/QC. Lepaskan group lama terlebih dahulu.');return;}
+      const groupId='PG'+Date.now();
+      stations.forEach(i=>i.processGroupId=groupId);
+      saveToStorage();renderLayout();pushHistory();
+      alert(`${stations.length} ${stations[0].type.toUpperCase()} berhasil digabung sebagai proses paralel. Urutan prioritas mengikuti posisi fisik dari kiri ke kanan / arah conveyor.`);
+    }
+    function ungroupSelectedProcess() {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { alert('Stop simulasi sebelum mengubah Group OP/QC.'); return; }
+      const chosen=selectedObjIds.map(id=>layoutItems.find(i=>String(i.id)===String(id))).filter(Boolean);
+      const groups=new Set(chosen.map(i=>i.processGroupId).filter(Boolean));
+      if(!groups.size){alert('Pilih station yang termasuk Group OP/QC.');return;}
+      layoutItems.forEach(i=>{if(groups.has(i.processGroupId))delete i.processGroupId;});
+      saveToStorage();renderLayout();pushHistory();
+    }
+    function deleteSelected() {
+      if (selectedObjIds.length === 0) return;
+      const deletable = selectedObjIds.filter(id => !String(id).startsWith('auto-'));
+      if (deletable.length === 0) { aiBicara('Objek OP/QC tidak bisa dihapus manual.'); return; }
+      if (!confirm('Hapus ' + deletable.length + ' object terpilih?')) return;
+      layoutItems = layoutItems.filter(i => !deletable.includes(String(i.id)) || i.locked);
+      clearSelection(); saveToStorage(); renderLayout(); pushHistory();
+    }
+
+    // SETTING POPUP
+    const settingPopup = document.getElementById('settingPopup');
+    const popHeader = document.getElementById('popHeader');
+    const popTitle = document.getElementById('popTitle');
+    const popBody = document.getElementById('popBody');
+    const popActions = document.getElementById('popActions');
+    let popupOpenForId = null;
+
+    function openSettingPopup(id) {
+      const item = layoutItems.find(i => String(i.id) === String(id));
+      if (!item) return;
+      popupOpenForId = id;
+      const typeNames = { meja:'Meja', chute:'Chute', palet:'Palet', conveyor:'Conveyor', roller:'Roller', op:'Operator', qc:'Quality Control', panah:'Panah', strapping:'Mesin Strapping', laser:'Mesin Laser Marking', txt:'TXT Note' };
+      popTitle.textContent = '⚙ ' + (typeNames[item.type] || item.type);
+      let bodyHTML = '', actionsHTML = '';
+
+      if (item.locked || item.groupLocked) {
+        bodyHTML = `<div class="pop-status-indicator pop-status-locked">🔒 OBJECT TERKUNCI</div><div class="pop-info">Buka kunci untuk mengedit</div>`;
+        actionsHTML = `<button class="pop-btn-unlock" onclick="popUnlock()">🔓 Buka Kunci</button><button class="pop-btn-close" onclick="closeSettingPopup()">Tutup</button>`;
+      } else if (item.type === 'conveyor') {
+        const isOn = item.animating !== false;
+        bodyHTML = `<div class="pop-status-indicator ${isOn ? 'pop-status-on' : 'pop-status-off'}" id="popStatusBadge">${isOn ? '● CONVEYOR AKTIF' : '■ CONVEYOR MATI'}</div>
+          <div class="pop-row"><label>Conveyor Aktif</label><input type="checkbox" id="popAnim" ${isOn ? 'checked' : ''}></div>
+          <div class="pop-row"><label>Kecepatan</label><input type="number" id="popSpeed" step="0.01" min="0.01" max="5" value="${item.speed || 0.5}"></div>
+          <div class="pop-info">Panjang: ${item.width}px · Lebar: ${item.height}px</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+      } else if (item.type === 'roller') {
+        bodyHTML = `<div class="pop-status-indicator pop-status-on">⚙ ROLLER MANUAL</div>
+          <div class="pop-row"><label>Kecepatan dorong</label><input type="number" id="popSpeed" step="0.01" min="0.01" max="5" value="${item.speed || 0.5}"></div>
+          <div class="pop-info">Roller tidak bergerak otomatis. Produk hanya bergerak saat didorong OP menuju proses berikutnya.</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+      } else if (item.type === 'op' || item.type === 'qc') {
+        bodyHTML = `<div class="pop-info">Station: ${item.station || '-'}</div>
+          <div class="pop-info">Max Time: ${item.maxTime ? parseFloat(item.maxTime).toFixed(2) : '-'}s</div>
+          <div class="pop-info">Drag untuk pindah posisi</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>`;
+      } else if (item.type === 'txt') {
+        bodyHTML = `<div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Teks Catatan</label>
+          <textarea class="pop-textarea" id="popTxtText">${escapeHtml(item.text || '')}</textarea></div>
+          <div class="pop-row"><label>Ukuran Font</label><input type="number" id="popTxtFontSize" min="8" max="48" value="${item.fontSize || 14}"></div>
+          <div class="pop-row"><label>Warna Font</label><input type="color" id="popTxtFontColor" value="${item.fontColor || '#78350f'}"></div>
+          <div class="pop-row"><label>Warna Background</label><input type="color" id="popTxtBgColor" value="${item.bgColor || '#fef3c7'}"></div>
+          <div class="pop-row"><label>Font Family</label>
+            <select id="popTxtFontFamily">
+              <option value="Arial" ${(item.fontFamily||'Arial')==='Arial'?'selected':''}>Arial</option>
+              <option value="Times New Roman" ${item.fontFamily==='Times New Roman'?'selected':''}>Times New Roman</option>
+              <option value="Courier New" ${item.fontFamily==='Courier New'?'selected':''}>Courier New</option>
+            </select></div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+      } else {
+        bodyHTML = `<div class="pop-info">Lebar: ${item.width}px · Tinggi: ${item.height}px</div>
+          <div class="pop-info">Rotasi: ${item.rotation || 0}°</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
+      }
+
+      popBody.innerHTML = bodyHTML;
+      popActions.innerHTML = actionsHTML;
+
+      const speedInput = document.getElementById('popSpeed');
+      if (speedInput) speedInput.addEventListener('input', () => {
+        const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+        if (it) { it.speed = Math.max(0.01, Math.min(5, parseFloat(speedInput.value) || 0.5)); saveToStorage(); applyConveyorState(it); }
+      });
+      const animInput = document.getElementById('popAnim');
+      if (animInput) animInput.addEventListener('change', () => {
+        const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+        if (it) {
+          it.animating = animInput.checked; saveToStorage(); applyConveyorState(it);
+          const badge = document.getElementById('popStatusBadge');
+          if (badge) {
+            if (animInput.checked) { badge.className='pop-status-indicator pop-status-on'; badge.textContent='● CONVEYOR AKTIF'; }
+            else { badge.className='pop-status-indicator pop-status-off'; badge.textContent='■ CONVEYOR MATI'; }
+          }
+        }
+      });
+      const txtText = document.getElementById('popTxtText');
+      if (txtText) txtText.addEventListener('input', () => {
+        const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+        if (!it) return;
+        it.text = txtText.value; saveToStorage();
+        const el = document.querySelector(`.layout-object[data-id="${it.id}"] .txt-content`);
+        if (el) el.textContent = it.text;
+      });
+      ['popTxtFontSize','popTxtFontColor','popTxtBgColor','popTxtFontFamily'].forEach(eid => {
+        const el = document.getElementById(eid);
+        if (el) el.addEventListener('input', () => {
+          const it = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+          if (!it) return;
+          if (eid==='popTxtFontSize') it.fontSize = Math.max(8, Math.min(48, parseInt(el.value)||14));
+          if (eid==='popTxtFontColor') it.fontColor = el.value;
+          if (eid==='popTxtBgColor') it.bgColor = el.value;
+          if (eid==='popTxtFontFamily') it.fontFamily = el.value;
+          saveToStorage();
+          const objEl = document.querySelector(`.layout-object[data-id="${it.id}"]`);
+          if (objEl) {
+            objEl.style.background = it.bgColor;
+            objEl.style.borderColor = it.fontColor;
+            const tc = objEl.querySelector('.txt-content');
+            if (tc) { tc.style.fontSize = it.fontSize + 'px'; tc.style.color = it.fontColor; tc.style.fontFamily = `'${it.fontFamily}',Arial,sans-serif`; }
+          }
+        });
+      });
+
+      settingPopup.classList.add('show');
+      positionPopup();
+      document.querySelectorAll('.layout-object').forEach(el => {
+        el.classList.toggle('selected', String(el.dataset.id) === String(id));
+      });
+      selectedObjId = id;
+    }
+    function positionPopup() {
+      if (!settingPopup.style.left || settingPopup.style.left === '0px') {
+        settingPopup.style.left = Math.max(10, (window.innerWidth - 300) / 2) + 'px';
+        settingPopup.style.top = Math.max(10, (window.innerHeight - 400) / 2) + 'px';
+      }
+    }
+    function closeSettingPopup() {
+      settingPopup.classList.remove('show');
+      popupOpenForId = null; selectedObjId = null;
+      document.querySelectorAll('.layout-object').forEach(el => el.classList.remove('selected'));
+    }
+    function popRotate() {
+      if (!popupOpenForId) return;
+      const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+      if (!item) return;
+      item.rotation = ((item.rotation || 0) + 90) % 360;
+      saveToStorage(); renderLayout(); openSettingPopup(item.id); pushHistory();
+    }
+    function popDelete() {
+      if (!popupOpenForId) return;
+      if (String(popupOpenForId).startsWith('auto-')) { aiBicara('Objek OP/QC hapus dari tabel.'); return; }
+      const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+      if (!item) return;
+      if (!confirm('Hapus object ini?')) return;
+      layoutItems = layoutItems.filter(i => String(i.id) !== String(popupOpenForId));
+      saveToStorage(); closeSettingPopup(); renderLayout(); pushHistory();
+    }
+    function popUnlock() {
+      if (!popupOpenForId) return;
+      const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+      if (item) { item.locked = false; item.groupLocked = false; saveToStorage(); renderLayout(); pushHistory(); openSettingPopup(item.id); }
+    }
+
+    (function initPopupDrag() {
+      let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      function start(cx, cy) { dragging = true; sx = cx; sy = cy; ox = parseInt(settingPopup.style.left)||0; oy = parseInt(settingPopup.style.top)||0; }
+      function move(cx, cy) { if (!dragging) return; settingPopup.style.left = (ox + cx - sx) + 'px'; settingPopup.style.top = (oy + cy - sy) + 'px'; }
+      popHeader.addEventListener('mousedown', (e) => { if (e.target.closest('.pop-close')) return; start(e.clientX, e.clientY); document.addEventListener('mousemove', onM); document.addEventListener('mouseup', onU); e.preventDefault(); });
+      popHeader.addEventListener('touchstart', (e) => { if (e.target.closest('.pop-close')) return; const t = e.touches[0]; start(t.clientX, t.clientY); document.addEventListener('touchmove', onMT, {passive:false}); document.addEventListener('touchend', onUT); document.addEventListener('touchcancel', onUT); }, {passive:true});
+      function onM(e) { move(e.clientX, e.clientY); }
+      function onMT(e) { const t = e.touches[0]; move(t.clientX, t.clientY); e.preventDefault(); }
+      function onU() { dragging = false; document.removeEventListener('mousemove', onM); document.removeEventListener('mouseup', onU); }
+      function onUT() { dragging = false; document.removeEventListener('touchmove', onMT); document.removeEventListener('touchend', onUT); document.removeEventListener('touchcancel', onUT); }
+    })();
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!settingPopup.classList.contains('show')) return;
+      if (!(e.target instanceof Element)) return;
+      if (settingPopup.contains(e.target)) return;
+      if (e.target.closest('.layout-object')) return;
+      if (e.target.closest('.resize-handle')) return;
+      closeSettingPopup();
+    }, true);
+    document.addEventListener('pointerdown', (e) => {
+      if (!editModeObjId) return;
+      if (!(e.target instanceof Element)) return;
+      if (!e.target.classList.contains('resize-handle')) exitEditMode();
+    }, true);
+
+    // AREA SELECTION
+    (function initAreaSelection() {
+      const canvas = document.getElementById('layoutCanvas');
+      const wrapper = document.getElementById('layoutContentWrapper');
+      const box = document.getElementById('selectionBox');
+      let isSelecting = false, startX = 0, startY = 0;
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.target !== canvas && e.target !== wrapper) return;
+        const rect = wrapper.getBoundingClientRect();
+        startX = e.clientX - rect.left + canvas.scrollLeft;
+        startY = e.clientY - rect.top + canvas.scrollTop;
+        isSelecting = true;
+        box.style.display = 'block';
+        box.style.left = startX + 'px'; box.style.top = startY + 'px';
+        box.style.width = '0px'; box.style.height = '0px';
+      });
+      canvas.addEventListener('mousemove', (e) => {
+        if (!isSelecting) return;
+        const rect = wrapper.getBoundingClientRect();
+        const cx = e.clientX - rect.left + canvas.scrollLeft;
+        const cy = e.clientY - rect.top + canvas.scrollTop;
+        const x = Math.min(startX, cx), y = Math.min(startY, cy);
+        const w = Math.abs(cx - startX), h = Math.abs(cy - startY);
+        box.style.left = x + 'px'; box.style.top = y + 'px';
+        box.style.width = w + 'px'; box.style.height = h + 'px';
+      });
+      canvas.addEventListener('mouseup', () => {
+        if (!isSelecting) return;
+        isSelecting = false; box.style.display = 'none';
+        const bx = parseInt(box.style.left)||0, by = parseInt(box.style.top)||0;
+        const bw = parseInt(box.style.width)||0, bh = parseInt(box.style.height)||0;
+        if (bw < 5 && bh < 5) { if (selectedObjIds.length > 0) clearSelection(); return; }
+        const newSel = [];
+        layoutItems.forEach(it => {
+          const ix = it.x || 0, iy = it.y || 0;
+          const iw = it.width || 60, ih = it.height || 60;
+          if (ix < bx + bw && ix + iw > bx && iy < by + bh && iy + ih > by) newSel.push(it.id);
+        });
+        if (newSel.length > 0) { selectedObjIds = newSel; updateSelectionVisuals(); }
+        else { if (selectedObjIds.length > 0) clearSelection(); }
+      });
+    })();
+
+    // KEYBOARD
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea, select')) return;
+      if (e.key === 'Escape') { if (isLayoutFullscreen) exitLayoutFullscreen(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoAction(); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redoAction(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAllObjects(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedObjIds.length > 0) { e.preventDefault(); copySelected(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboard.length > 0) { e.preventDefault(); pasteObjects(); return; }
+      if (e.key === 'Delete' && selectedObjIds.length > 0) { e.preventDefault(); deleteSelected(); return; }
+      const arrows = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+      if (arrows.includes(e.key) && selectedObjIds.length > 0) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        let dx = 0, dy = 0;
+        if (e.key === 'ArrowUp') dy = -step;
+        if (e.key === 'ArrowDown') dy = step;
+        if (e.key === 'ArrowLeft') dx = -step;
+        if (e.key === 'ArrowRight') dx = step;
+        selectedObjIds.forEach(id => {
+          const it = layoutItems.find(i => String(i.id) === String(id));
+          if (!it || it.locked || it.groupLocked) return;
+          if (String(id).startsWith('auto-')) {
+            it.customX = Math.max(0, (it.customX !== undefined ? it.customX : it.x) + dx);
+            it.customY = Math.max(0, (it.customY !== undefined ? it.customY : it.y) + dy);
+          } else {
+            it.x = Math.max(0, (it.x||0) + dx);
+            it.y = Math.max(0, (it.y||0) + dy);
+          }
+        });
+        saveToStorage(); renderLayout(); pushHistory();
+      }
+    });
+
+    // RESET & DOWNLOAD
+    function resetLayoutPositions() {
+      if (!confirm('Hapus semua object layout manual? Objek OP/QC dari data tabel tetap ada.')) return;
+      layoutItems = layoutItems.filter(i => String(i.id).startsWith('auto-'));
+      layoutItems.forEach(i => { delete i.customX; delete i.customY; delete i.locked; delete i.groupId; delete i.groupLocked; });
+      spawnOffsetCounter = 0;
+      clearSelection(); saveToStorage(); renderLayout(); pushHistory();
+    }
+    function getRotatedBBox(item) {
+      const x = item.x || 0, y = item.y || 0;
+      const w = item.width || 60, h = item.height || 60;
+      const r = ((item.rotation || 0) % 360 + 360) % 360;
+      const rad = r * Math.PI / 180;
+      const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+      const bw = w*cos + h*sin, bh = w*sin + h*cos;
+      const cx = x + w/2, cy = y + h/2;
+      return { left: cx - bw/2, top: cy - bh/2, right: cx + bw/2, bottom: cy + bh/2 };
+    }
+    function downloadLayoutImage() {
+      const wrapper = document.getElementById('layoutContentWrapper');
+      if (!wrapper) { alert('Layout belum siap'); return; }
+      let minX = 0, minY = 0, maxX = 600, maxY = 400;
+      layoutItems.forEach(item => {
+        const bb = getRotatedBBox(item);
+        maxX = Math.max(maxX, bb.right + 100);
+        maxY = Math.max(maxY, bb.bottom + 100);
+        minX = Math.min(minX, bb.left);
+        minY = Math.min(minY, bb.top);
+      });
+      const offsetX = minX < 0 ? -minX + 20 : 0;
+      const offsetY = minY < 0 ? -minY + 20 : 0;
+      maxX += offsetX; maxY += offsetY;
+      const clone = document.createElement('div');
+      clone.style.position = 'fixed';
+      clone.style.left = '0'; clone.style.top = '0';
+      clone.style.opacity = '0';
+      clone.style.pointerEvents = 'none';
+      clone.style.zIndex = '-1';
+      clone.style.width = maxX + 'px'; clone.style.height = maxY + 'px';
+      clone.style.background = '#f1f5f9';
+      clone.style.backgroundImage = 'linear-gradient(#e2e8f0 1px, transparent 1px),linear-gradient(90deg, #e2e8f0 1px, transparent 1px)';
+      clone.style.backgroundSize = '20px 20px';
+      clone.style.border = '3px solid #94a3b8'; clone.style.borderRadius = '12px'; clone.style.overflow = 'hidden';
+      const inner = wrapper.cloneNode(true);
+      inner.style.position = 'relative'; inner.style.width = maxX + 'px'; inner.style.height = maxY + 'px';
+      inner.style.transform = 'none';
+      if (offsetX || offsetY) {
+        inner.style.paddingLeft = offsetX + 'px'; inner.style.paddingTop = offsetY + 'px'; inner.style.boxSizing = 'border-box';
+      }
+      inner.querySelectorAll('.obj-conveyor').forEach(el => { el.style.animation = 'none'; el.style.backgroundPosition = '0 0'; });
+      inner.querySelectorAll('.resize-handle').forEach(el => el.remove());
+      inner.querySelectorAll('.edit-mode, .selected, .multi-selected').forEach(el => {
+        el.classList.remove('edit-mode'); el.classList.remove('selected'); el.classList.remove('multi-selected');
+      });
+      const eh = inner.querySelector('#emptyHint'); if (eh) eh.remove();
+      const sb = inner.querySelector('#selectionBox'); if (sb) sb.remove();
+      clone.appendChild(inner);
+      const title = document.createElement('div');
+      title.textContent = (currentType || 'LAYOUT PRODUKSI') + ' — ' + new Date().toLocaleString('id-ID');
+      title.style.cssText = 'position:absolute;top:8px;left:12px;right:12px;font-size:14px;font-weight:900;color:#1e3a8a;text-align:center;background:rgba(255,255,255,0.9);padding:6px;border-radius:6px;border:1px solid #cbd5e1;z-index:100;';
+      clone.appendChild(title);
+      document.body.appendChild(clone);
+      html2canvas(clone, { backgroundColor:'#f1f5f9', scale:2, useCORS:true, logging:false, width:maxX, height:maxY }).then(canvas => {
+        const ctx = canvas.getContext('2d');
+        ctx.font = 'bold 20px Arial'; ctx.fillStyle = 'rgba(30,58,138,0.55)'; ctx.textAlign = 'right';
+        ctx.fillText('PE Time Analysis System', canvas.width - 20, canvas.height - 20);
+        const link = document.createElement('a');
+        const safeType = (currentType||'Layout').replace(/[^a-zA-Z0-9]/g,'_');
+        const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+        link.download = `Layout_${safeType}_${ts}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.95);
+        link.click();
+        document.body.removeChild(clone);
+      }).catch(err => { console.error(err); document.body.removeChild(clone); alert('Gagal download. Coba lagi.'); });
+    }
+
+    // FULLSCREEN — FIX: toolbar tetap terlihat
+    let isLayoutFullscreen = false;
+    function toggleLayoutFullscreen() { if (!isLayoutFullscreen) enterLayoutFullscreen(); else exitLayoutFullscreen(); }
+    function enterLayoutFullscreen() {
+      isLayoutFullscreen = true;
+      document.body.classList.add('layout-fullscreen-active');
+      const btn = document.getElementById('btnFullscreen');
+      if (btn) {
+        btn.classList.add('active');
+        const span = btn.querySelector('span:last-child');
+        if (span) span.textContent = 'Exit';
+      }
+      // Pastikan toolbar tampil supaya tombol exit bisa diklik
+      const tb = document.getElementById('floatToolbar');
+      if (tb) tb.classList.remove('hidden');
+      const toggle = document.getElementById('ftToggleBtn');
+      if (toggle) toggle.classList.remove('show');
+      setTimeout(() => renderLayout(), 100);
+    }
+    function exitLayoutFullscreen() {
+      isLayoutFullscreen = false;
+      document.body.classList.remove('layout-fullscreen-active');
+      const btn = document.getElementById('btnFullscreen');
+      if (btn) {
+        btn.classList.remove('active');
+        const span = btn.querySelector('span:last-child');
+        if (span) span.textContent = 'Full';
+      }
+      setTimeout(() => renderLayout(), 100);
+    }
+
+    // DATA PE
+    function addData() {
+      try {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { const msg='Stop simulasi sebelum mengubah data PE.'; aiBicara(msg); alert(msg); return; }
+      const type = document.getElementById('typeName').value;
+      const task = document.getElementById('task').value;
+      const stationType = document.getElementById('stationType').value;
+      const s1 = Number(document.getElementById('s1').value)||0;
+      const s2 = Number(document.getElementById('s2').value)||0;
+      const s3 = Number(document.getElementById('s3').value)||0;
+      const s4 = Number(document.getElementById('s4').value)||0;
+      const s5 = Number(document.getElementById('s5').value)||0;
+      const workHour = parseFloat(document.getElementById('workHour').value)||7;
+      const operator = parseFloat(document.getElementById('operator').value)||1;
+      const editIndex = parseInt(document.getElementById('editIndex').value);
+      if (!type && dataList.length === 0) { aiBicara("Isi Name Type dulu."); document.getElementById('typeName').focus(); return; }
+      if (!task || task.trim()==='') { aiBicara("Isi Job Title dulu."); document.getElementById('task').focus(); return; }
+      if (s1===0 && s2===0 && s3===0 && s4===0 && s5===0) { aiBicara("Isi minimal satu time step."); document.getElementById('s1').focus(); return; }
+      if (type) { currentType = type; const ct = document.getElementById('chartTitle'); if (ct) ct.innerText = currentType.toUpperCase(); }
+      const avg = ((s1+s2+s3+s4+s5)/5).toFixed(2);
+      const biggest = Math.max(s1,s2,s3,s4,s5);
+      const cycleTime = biggest / operator;
+      const smallest = Math.min(s1,s2,s3,s4,s5);
+      const outputHour = cycleTime>0 ? Math.floor(3600/cycleTime) : 0;
+      const outputDay = outputHour * workHour;
+      const data = {
+        type: currentType,
+        station: editIndex !== -1 ? dataList[editIndex].station : (dataList.length+1),
+        task, stationType, operator, s1, s2, s3, s4, s5,
+        avg, biggest, cycleTime, smallest, outputHour, outputDay, workHour
+      };
+      if (editIndex !== -1) dataList[editIndex] = data;
+      else dataList.push(data);
+      document.getElementById('editIndex').value = '-1';
+      document.getElementById('btnSubmit').textContent = '+ Tambah Data';
+      document.getElementById('task').value = '';
+      ['s1','s2','s3','s4','s5'].forEach(id => document.getElementById(id).value = '');
+      saveToStorage(); renderTable(); renderLayout(); renderAll(); pushHistory();
+      } catch (error) {
+        console.error("Gagal menambahkan data PE:", error);
+        const msg = "Data PE belum berhasil ditambahkan. Terjadi error: " + (error && error.message ? error.message : error);
+        aiBicara(msg);
+        alert(msg);
+      }
+    }
+    function renderTable() {
+      const tbody = document.querySelector('#dataTable tbody');
+      if (!tbody) return;
+      if (dataList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="17" style="padding:20px;color:#94a3b8;">Belum ada data. Silakan tambah data di atas.</td></tr>`;
+        return;
+      }
+      const maxBiggest = Math.max(...dataList.map(d => d.biggest || 0));
+      let html = '';
+      dataList.forEach((d, i) => {
+        const isBn = d.biggest === maxBiggest && maxBiggest > 0;
+        html += `<tr class="${isBn?'bottleneck':''}">
+          <td>${i+1}</td><td>${escapeHtml(d.type||'')}</td><td>${escapeHtml(d.task||'')}</td>
+          <td><span class="${d.stationType==='QC'?'badge-qc':'badge-op'}">${d.stationType||'OP'}</span></td>
+          <td>${d.operator}</td>
+          <td>${d.s1.toFixed(2)}</td><td>${d.s2.toFixed(2)}</td><td>${d.s3.toFixed(2)}</td>
+          <td>${d.s4.toFixed(2)}</td><td>${d.s5.toFixed(2)}</td>
+          <td>${d.avg}</td><td>${d.biggest.toFixed(2)}</td><td>${d.smallest.toFixed(2)}</td>
+          <td>${d.outputHour}</td><td>${d.outputDay}</td>
+          <td>${isBn?'⚠ BOTTLENECK':'OK'}</td>
+          <td>
+            <button class="btn-edit" onclick="editRow(${i})">✏</button>
+            <button class="btn-edit" style="background:#fee2e2;color:#991b1b;" onclick="deleteRow(${i})">🗑</button>
+          </td>
+        </tr>`;
+      });
+      tbody.innerHTML = html;
+    }
+    function editRow(i) {
+      const d = dataList[i];
+      if (!d) return;
+      document.getElementById('typeName').value = d.type || '';
+      document.getElementById('task').value = d.task || '';
+      document.getElementById('stationType').value = d.stationType || 'OP';
+      document.getElementById('s1').value = d.s1;
+      document.getElementById('s2').value = d.s2;
+      document.getElementById('s3').value = d.s3;
+      document.getElementById('s4').value = d.s4;
+      document.getElementById('s5').value = d.s5;
+      document.getElementById('workHour').value = d.workHour || 7;
+      document.getElementById('operator').value = d.operator || 1;
+      document.getElementById('editIndex').value = i;
+      document.getElementById('btnSubmit').textContent = '💾 Update Data';
+      document.getElementById('task').focus();
+    }
+    function deleteRow(i) {
+      if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum menghapus station.'); return; }
+      if (!confirm('Hapus data station ini?')) return;
+      dataList.splice(i, 1);
+      dataList.forEach((d, idx) => d.station = idx + 1);
+      saveToStorage(); renderTable(); renderLayout(); renderAll(); pushHistory();
+    }
+
+    function renderAll() { renderChart(); renderDashboard(); renderSummary(); }
+    function renderChart() {
+      const wrap = document.getElementById('chartWrapper');
+      if (!wrap) return;
+      if (dataList.length === 0) { wrap.innerHTML = '<div style="color:#94a3b8;padding:40px;width:100%;text-align:center;">Belum ada data untuk chart</div>'; return; }
+      const maxVal = Math.max(...dataList.map(d => d.biggest || 0), 1);
+      const maxBiggest = Math.max(...dataList.map(d => d.biggest || 0));
+      let html = '';
+      dataList.forEach((d, i) => {
+        const h = (d.biggest / maxVal) * 200;
+        const isBn = d.biggest === maxBiggest;
+        html += `<div class="bar-group" title="${escapeHtml(d.task)}">
+          <div class="bar-text-value">${d.biggest.toFixed(2)}s</div>
+          <div class="bar-rect ${isBn?'highlight-red':''}" style="height:${h}px;"></div>
+          <div class="bar-label-node">${i+1}</div>
+        </div>`;
+      });
+      wrap.innerHTML = html;
+    }
+    function renderDashboard() {
+      const effVal = document.getElementById('peEffValue');
+      const effStat = document.getElementById('peEffStatus');
+      const effCard = document.getElementById('peEffCard');
+      const bnVal = document.getElementById('peBnValue');
+      const bnDesc = document.getElementById('peBnDesc');
+      const lossVal = document.getElementById('peLossValue');
+      const adviceBox = document.getElementById('peAdviceBox');
+      const adviceText = document.getElementById('peAdviceText');
+      if (!effVal) return;
+      if (dataList.length === 0) {
+        effVal.textContent = '0%'; effStat.textContent = 'Belum ada data masuk';
+        bnVal.textContent = '-'; bnDesc.textContent = 'Hambatan belum terdeteksi';
+        lossVal.textContent = '0%';
+        if (adviceBox) adviceBox.style.display = 'none';
+        return;
+      }
+      const sumBiggest = dataList.reduce((a,d) => a + d.biggest, 0);
+      const maxBiggest = Math.max(...dataList.map(d => d.biggest));
+      const effLb = (sumBiggest / (maxBiggest * dataList.length)) * 100;
+      effVal.textContent = effLb.toFixed(1) + '%';
+      effStat.textContent = effLb >= 85 ? 'Sangat Baik' : effLb >= 70 ? 'Cukup Baik' : 'Perlu Perbaikan';
+      effCard.classList.remove('card-danger','card-success');
+      if (effLb >= 85) effCard.classList.add('card-success');
+      else if (effLb < 70) effCard.classList.add('card-danger');
+      const bnIdx = dataList.findIndex(d => d.biggest === maxBiggest);
+      const bn = dataList[bnIdx];
+      bnVal.textContent = bn ? `St.${bnIdx+1}` : '-';
+      bnDesc.textContent = bn ? `${escapeHtml(bn.task)} — ${maxBiggest.toFixed(2)}s` : '-';
+      lossVal.textContent = (100 - effLb).toFixed(1) + '%';
+      if (adviceBox && adviceText) {
+        adviceBox.style.display = 'block';
+        adviceText.textContent = `Bottleneck di Station ${bnIdx+1} (${bn.task}) dengan waktu ${maxBiggest.toFixed(2)}s. ` +
+          `Line balancing efficiency ${effLb.toFixed(1)}%. ` +
+          (effLb < 85 ? `Rekomendasi: redistribusi elemen kerja dari station bottleneck ke station dengan waktu terendah, atau tambah man power di station bottleneck.` : `Line sudah seimbang, pertahankan.`);
+      }
+    }
+    function renderSummary() {
+      const totalOutput = document.getElementById('totalOutput');
+      const totalPerJam = document.getElementById('totalPerJam');
+      const totalManPower = document.getElementById('totalManPower');
+      const bottleneckPos = document.getElementById('bottleneckPos');
+      if (!totalOutput) return;
+      if (dataList.length === 0) {
+        totalOutput.textContent = '0'; totalPerJam.textContent = '0';
+        totalManPower.textContent = '0'; bottleneckPos.textContent = '0%';
+        return;
+      }
+      const maxBiggest = Math.max(...dataList.map(d => d.biggest));
+      const sumBiggest = dataList.reduce((a,d) => a + d.biggest, 0);
+      const totalMp = dataList.reduce((a,d) => a + (d.operator || 1), 0);
+      const workHour = dataList[0].workHour || 7;
+      const perJam = maxBiggest > 0 ? Math.floor(3600 / maxBiggest) : 0;
+      const perDay = perJam * workHour;
+      const effLb = (sumBiggest / (maxBiggest * dataList.length)) * 100;
+      totalOutput.textContent = perDay;
+      totalPerJam.textContent = perJam;
+      totalManPower.textContent = totalMp;
+      bottleneckPos.textContent = effLb.toFixed(1) + '%';
+    }
+
+    function exportExcel() {
+      if (dataList.length === 0) { aiBicara('Belum ada data untuk di-export'); return; }
+      let csv = 'Station,Type,Job Title,Role,ManPower,X1,X2,X3,X4,X5,Average,Maximum,Minimum,Output/Hour,Output/Day\n';
+      dataList.forEach((d, i) => {
+        csv += [i+1, `"${d.type||''}"`, `"${d.task||''}"`, d.stationType, d.operator,
+          d.s1, d.s2, d.s3, d.s4, d.s5, d.avg, d.biggest, d.smallest, d.outputHour, d.outputDay].join(',') + '\n';
+      });
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `PE_Time_Analysis_${(currentType||'data').replace(/[^a-zA-Z0-9]/g,'_')}_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      aiBicara('Data di-export ke CSV/Excel');
+    }
+    function clearAllData() {
+      if (!confirm('Hapus SEMUA data dan layout?')) return;
+      dataList = []; layoutItems = [];
+      historyStack = []; historyIndex = -1;
+      selectedObjIds = []; selectedObjId = null;
+      clipboard = []; spawnOffsetCounter = 0;
+      saveToStorage(); renderTable(); renderLayout(); renderAll(); updateUndoRedoButtons();
+      aiBicara('Semua data dihapus');
+    }
+
+    // FLOATING WIDGET
+    const floatingWidget = document.getElementById('floatingWidget');
+    const fwToggleBtn = document.getElementById('fwToggleBtn');
+    const fwDragHandle = document.getElementById('fwDragHandle');
+    const fwMenuView = document.getElementById('fwMenuView');
+    const fwWidgetView = document.getElementById('fwWidgetView');
+    const fwWidgetTitle = document.getElementById('fwWidgetTitle');
+    const fwWidgetContent = document.getElementById('fwWidgetContent');
+    const fwResizeHandle = document.getElementById('fwResizeHandle');
+    let fwVisible = false, fwCurrentWidget = null;
+    let _clockInterval = null, _swInterval = null, _camStream = null;
+    let _swStart = 0, _swElapsed = 0, _swLaps = [];
+    let _camFacing = 'environment';
+    let _calcVal = '0';
+
+    function toggleFloatingWidget() {
+      fwVisible = !fwVisible;
+      floatingWidget.style.display = fwVisible ? 'flex' : 'none';
+      fwToggleBtn.classList.toggle('active', fwVisible);
+      if (!fwVisible) { fwBackToMenu(); stopAllWidgets(); }
+    }
+    function closeFloatingWidget() { fwVisible = false; floatingWidget.style.display = 'none'; fwToggleBtn.classList.remove('active'); fwBackToMenu(); stopAllWidgets(); }
+    function fwBackToMenu() {
+      fwMenuView.style.display = 'grid';
+      fwWidgetView.classList.remove('active');
+      fwCurrentWidget = null;
+      stopAllWidgets();
+    }
+    function stopAllWidgets() {
+      if (_swInterval) { clearInterval(_swInterval); _swInterval = null; }
+      if (_clockInterval) { clearInterval(_clockInterval); _clockInterval = null; }
+      if (_camStream) { _camStream.getTracks().forEach(t => t.stop()); _camStream = null; }
+    }
+    function fwOpenWidget(type) {
+      fwMenuView.style.display = 'none';
+      fwWidgetView.classList.add('active');
+      fwCurrentWidget = type;
+      const titles = { clock:'🕒 Jam Digital', stopwatch:'⏱ Stopwatch', calculator:'🧮 Kalkulator', camera:'📷 Kamera', youtube:'▶️ YouTube' };
+      fwWidgetTitle.textContent = titles[type] || 'Widget';
+      fwWidgetContent.innerHTML = '';
+      if (type === 'clock') openClockWidget();
+      else if (type === 'stopwatch') openStopwatchWidget();
+      else if (type === 'calculator') openCalculatorWidget();
+      else if (type === 'camera') openCameraWidget();
+      else if (type === 'youtube') openYoutubeWidget();
+    }
+    function openClockWidget() {
+      fwWidgetContent.innerHTML = `<div class="fw-clock"><div class="fw-clock-circle"><div id="fwDigitalClock">00:00:00</div></div></div><div style="text-align:center;color:#64748b;font-size:12px;" id="fwDateLabel"></div>`;
+      const tick = () => {
+        const d = new Date();
+        const pad = n => String(n).padStart(2,'0');
+        const clk = document.getElementById('fwDigitalClock');
+        const dt = document.getElementById('fwDateLabel');
+        if (clk) clk.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        if (dt) dt.textContent = d.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+      };
+      tick();
+      if (_clockInterval) clearInterval(_clockInterval);
+      _clockInterval = setInterval(tick, 1000);
+    }
+    function openStopwatchWidget() {
+      _swElapsed = 0; _swLaps = []; _swStart = 0;
+      fwWidgetContent.innerHTML = `
+        <div class="fw-sw-display"><span id="fwStopwatchMain">00:00</span>.<span id="fwStopwatchMs">00</span></div>
+        <div class="fw-sw-buttons">
+          <button class="fw-sw-start" onclick="swStart()">▶ Start</button>
+          <button class="fw-sw-stop" onclick="swStop()">⏸ Stop</button>
+          <button class="fw-sw-reset" onclick="swReset()">⟲ Reset</button>
+          <button class="fw-sw-lap" onclick="swLap()">⏱ Lap</button>
+        </div>
+        <div class="fw-lap-container" id="fwLapContainer"></div>`;
+    }
+    function _fmtSw(ms) {
+      const total = Math.floor(ms/10);
+      const cs = total % 100;
+      const s = Math.floor(total/100) % 60;
+      const m = Math.floor(total/6000);
+      return { main: `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`, ms: String(cs).padStart(2,'0') };
+    }
+    function _swTick() {
+      const now = _swElapsed + (Date.now() - _swStart);
+      const f = _fmtSw(now);
+      const m = document.getElementById('fwStopwatchMain');
+      const ms = document.getElementById('fwStopwatchMs');
+      if (m) m.textContent = f.main;
+      if (ms) ms.textContent = f.ms;
+    }
+    function swStart() { if (_swInterval) return; _swStart = Date.now(); _swInterval = setInterval(_swTick, 30); }
+    function swStop() { if (_swInterval) { clearInterval(_swInterval); _swInterval = null; } _swElapsed += Date.now() - _swStart; }
+    function swReset() { _swElapsed = 0; _swStart = 0; _swLaps = []; const c = document.getElementById('fwLapContainer'); if (c) c.innerHTML=''; if (_swInterval) { clearInterval(_swInterval); _swInterval=null; } _swTick(); }
+    function swLap() {
+      if (!_swStart) return;
+      _swLaps.push(_swElapsed + Date.now() - _swStart);
+      const c = document.getElementById('fwLapContainer');
+      if (c) c.innerHTML = _swLaps.map((t,i) => {
+        const f = _fmtSw(t);
+        return `<div class="fw-lap-item"><span>Lap ${i+1}</span><span>${f.main}.${f.ms}</span></div>`;
+      }).reverse().join('');
+    }
+    function openCalculatorWidget() {
+      fwWidgetContent.innerHTML = `
+        <div class="fw-calc-display"><input type="text" id="fwCalcDisplay" value="0" readonly></div>
+        <div class="fw-calc-buttons">
+          <button onclick="calcPress('C')" style="color:#ef4444;">C</button>
+          <button onclick="calcPress('⌫')">⌫</button>
+          <button onclick="calcPress('%')">%</button>
+          <button onclick="calcPress('÷')" style="color:#f59e0b;">÷</button>
+          <button onclick="calcPress('7')">7</button><button onclick="calcPress('8')">8</button><button onclick="calcPress('9')">9</button>
+          <button onclick="calcPress('×')" style="color:#f59e0b;">×</button>
+          <button onclick="calcPress('4')">4</button><button onclick="calcPress('5')">5</button><button onclick="calcPress('6')">6</button>
+          <button onclick="calcPress('−')" style="color:#f59e0b;">−</button>
+          <button onclick="calcPress('1')">1</button><button onclick="calcPress('2')">2</button><button onclick="calcPress('3')">3</button>
+          <button onclick="calcPress('+')" style="color:#f59e0b;">+</button>
+          <button onclick="calcPress('0')" style="grid-column:span 2;">0</button>
+          <button onclick="calcPress('.')">.</button>
+          <button class="fw-calc-equal" onclick="calcPress('=')">=</button>
+        </div>`;
+      _calcVal = '0';
+    }
+    function calcPress(k) {
+      const disp = document.getElementById('fwCalcDisplay');
+      if (!disp) return;
+      try {
+        if (k === 'C') _calcVal = '0';
+        else if (k === '⌫') _calcVal = _calcVal.length > 1 ? _calcVal.slice(0,-1) : '0';
+        else if (k === '=') {
+          let expr = _calcVal.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/%/g,'/100');
+          const res = Function('"use strict";return ('+expr+')')();
+          _calcVal = String(isFinite(res) ? res : 'Error');
+        } else if (k === '%') _calcVal += '%';
+        else {
+          if (_calcVal === '0' && /[0-9.]/.test(k)) _calcVal = k;
+          else _calcVal += k;
+        }
+      } catch { _calcVal = 'Error'; }
+      disp.value = _calcVal;
+    }
+    function openCameraWidget() {
+      fwWidgetContent.innerHTML = `
+        <div class="fw-camera">
+          <video id="fwCameraPreview" autoplay playsinline></video>
+          <div class="fw-cam-buttons">
+            <button class="fw-cam-btn fw-cam-open" onclick="camStart()">📷 Buka</button>
+            <button class="fw-cam-btn fw-cam-switch" onclick="camSwitch()">🔄 Switch</button>
+            <button class="fw-cam-btn fw-cam-photo" onclick="camPhoto()">📸 Foto</button>
+            <button class="fw-cam-btn fw-cam-stop" onclick="camStop()">⏹ Stop</button>
+          </div>
+        </div>`;
+    }
+    async function camStart() {
+      try {
+        if (_camStream) _camStream.getTracks().forEach(t => t.stop());
+        _camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: _camFacing }, audio: false });
+        const v = document.getElementById('fwCameraPreview');
+        if (v) { v.srcObject = _camStream; v.play(); }
+      } catch (err) { alert('Tidak bisa akses kamera: ' + err.message); }
+    }
+    function camSwitch() { _camFacing = _camFacing === 'environment' ? 'user' : 'environment'; camStart(); }
+    function camPhoto() {
+      const v = document.getElementById('fwCameraPreview');
+      if (!v || !v.videoWidth) { alert('Kamera belum aktif'); return; }
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      const a = document.createElement('a');
+      a.download = `Photo_${Date.now()}.jpg`;
+      a.href = c.toDataURL('image/jpeg', 0.9);
+      a.click();
+    }
+    function camStop() {
+      if (_camStream) { _camStream.getTracks().forEach(t => t.stop()); _camStream = null; }
+      const v = document.getElementById('fwCameraPreview');
+      if (v) v.srcObject = null;
+    }
+    function openYoutubeWidget() {
+      fwWidgetContent.innerHTML = `
+        <div class="fw-youtube-container"><iframe id="fwYtFrame" allowfullscreen></iframe></div>
+        <div class="fw-youtube-input">
+          <input type="text" id="fwYtUrl" placeholder="Tempel URL atau ID YouTube" value="dQw4w9WgXcQ">
+          <button onclick="loadYoutube()">Putar</button>
+        </div>`;
+      loadYoutube();
+    }
+    function loadYoutube() {
+      const inp = document.getElementById('fwYtUrl');
+      const frame = document.getElementById('fwYtFrame');
+      if (!inp || !frame) return;
+      let v = inp.value.trim();
+      const m = v.match(/(?:youtu\.be\/|v=|embed\/)([a-zA-Z0-9_-]{11})/);
+      const id = m ? m[1] : v;
+      frame.src = `https://www.youtube.com/embed/${id}`;
+    }
+
+    (function initFwDrag() {
+      let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      function start(cx, cy) {
+        dragging = true; sx = cx; sy = cy;
+        const r = floatingWidget.getBoundingClientRect();
+        ox = r.left; oy = r.top;
+        floatingWidget.style.transform = 'none';
+        floatingWidget.style.left = ox + 'px';
+        floatingWidget.style.top = oy + 'px';
+        floatingWidget.classList.add('dragging');
+      }
+      function move(cx, cy) {
+        if (!dragging) return;
+        const nx = Math.max(5, Math.min(window.innerWidth - floatingWidget.offsetWidth - 5, ox + cx - sx));
+        const ny = Math.max(5, Math.min(window.innerHeight - floatingWidget.offsetHeight - 5, oy + cy - sy));
+        floatingWidget.style.left = nx + 'px'; floatingWidget.style.top = ny + 'px';
+      }
+      fwDragHandle.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.fw-controls')) return;
+        start(e.clientX, e.clientY);
+        document.addEventListener('mousemove', onM); document.addEventListener('mouseup', onU);
+        e.preventDefault();
+      });
+      fwDragHandle.addEventListener('touchstart', (e) => {
+        if (e.target.closest('.fw-controls')) return;
+        const t = e.touches[0]; start(t.clientX, t.clientY);
+        document.addEventListener('touchmove', onMT, { passive: false });
+        document.addEventListener('touchend', onUT);
+        document.addEventListener('touchcancel', onUT);
+      }, { passive: true });
+      function onM(e) { move(e.clientX, e.clientY); }
+      function onMT(e) { const t = e.touches[0]; move(t.clientX, t.clientY); e.preventDefault(); }
+      function onU() { dragging = false; floatingWidget.classList.remove('dragging'); document.removeEventListener('mousemove', onM); document.removeEventListener('mouseup', onU); }
+      function onUT() { dragging = false; floatingWidget.classList.remove('dragging'); document.removeEventListener('touchmove', onMT); document.removeEventListener('touchend', onUT); document.removeEventListener('touchcancel', onUT); }
+    })();
+
+    (function initFwResize() {
+      let resizing = false, sx = 0, sy = 0, ow = 0, oh = 0;
+      function start(cx, cy) { resizing = true; sx = cx; sy = cy; ow = floatingWidget.offsetWidth; oh = floatingWidget.offsetHeight; }
+      function move(cx, cy) {
+        if (!resizing) return;
+        floatingWidget.style.width = Math.max(280, Math.min(700, ow + cx - sx)) + 'px';
+        floatingWidget.style.height = Math.max(200, Math.min(window.innerHeight - 40, oh + cy - sy)) + 'px';
+      }
+      fwResizeHandle.addEventListener('mousedown', (e) => { start(e.clientX,e.clientY); document.addEventListener('mousemove', onM); document.addEventListener('mouseup', onU); e.preventDefault(); });
+      fwResizeHandle.addEventListener('touchstart', (e) => { const t=e.touches[0]; start(t.clientX,t.clientY); document.addEventListener('touchmove', onMT,{passive:false}); document.addEventListener('touchend', onUT); document.addEventListener('touchcancel', onUT); }, {passive:true});
+      function onM(e){move(e.clientX,e.clientY);}
+      function onMT(e){const t=e.touches[0]; move(t.clientX,t.clientY); e.preventDefault();}
+      function onU(){resizing=false;document.removeEventListener('mousemove',onM);document.removeEventListener('mouseup',onU);}
+      function onUT(){resizing=false;document.removeEventListener('touchmove',onMT);document.removeEventListener('touchend',onUT);document.removeEventListener('touchcancel',onUT);}
+    })();
+
+
+    // ============================================================
+    // ASSEMBLY FLOW SIMULATOR
+    // - OP/QC tetap bekerja di samping conveyor, bukan di atas belt.
+    // - CT memakai data PE: cycleTime (biggest / manpower sesuai tabel).
+    // - Produk bergerak di belt; roller hanya bergerak saat didorong OP.
+    // ============================================================
+    let simState = 'stopped', simRaf = null, simLastFrame = 0, simAccumulator = 0;
+    let simStations = [], simStages = [], simProducts = [], simNextProductId = 1;
+    let simMadeCount = 0, simFinishedCount = 0, simLogRows = [];
+    let simOp1Clock = 0, simOp1Busy = 0, simPalletCounts = {};
+    let simTableCounts = {}, simTableOwners = {}, simFloorCounts = {};
+    const SIM_PRODUCT_INTERVAL_MIN = 0.08;
+
+    function simLog(message) {
+      const time = new Date().toLocaleTimeString('id-ID');
+      simLogRows.unshift(`<div>[${time}] ${escapeHtml(message)}</div>`);
+      simLogRows = simLogRows.slice(0, 35);
+      const el = document.getElementById('simLog'); if (el) el.innerHTML = simLogRows.join('');
+    }
+    function simUpdatePanel() {
+      const set = (id,v) => { const e=document.getElementById(id); if(e)e.textContent=v; };
+      set('simStatusText', 'SIMULASI: ' + (simState==='running'?'RUNNING':simState==='paused'?'PAUSE':'STOP'));
+      set('simMade',simMadeCount); set('simFinished',simFinishedCount);
+      set('simWip',simProducts.filter(p=>p.state!=='finished').length);
+    }
+    function simCenter(item) { return {x:(item.x||0)+(item.width||60)/2,y:(item.y||0)+(item.height||60)/2}; }
+    function simAxis(item) {
+      const a=(item.rotation||0)*Math.PI/180;
+      return {x:Math.cos(a),y:Math.sin(a)};
+    }
+    function simBeltEnds(belt) {
+      const c=simCenter(belt), a=simAxis(belt), half=(belt.width||60)/2;
+      return [{x:c.x-a.x*half,y:c.y-a.y*half},{x:c.x+a.x*half,y:c.y+a.y*half}];
+    }
+    function simNearestPointOnBelt(point,belt) {
+      const c=simCenter(belt), a=simAxis(belt), half=(belt.width||60)/2;
+      const t=Math.max(-half,Math.min(half,(point.x-c.x)*a.x+(point.y-c.y)*a.y));
+      return {x:c.x+a.x*t,y:c.y+a.y*t,t};
+    }
+    function simDistance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
+    function simStationBelt(station,belts) {
+      const c=simCenter(station);
+      let best=null,bestD=Infinity;
+      belts.forEach(b=>{const p=simNearestPointOnBelt(c,b), d=simDistance(c,p)-Math.max(station.width||60,station.height||60)/2;
+        if(d<bestD){bestD=d;best=b;}});
+      return best;
+    }
+    function simBuildStations() {
+      const auto=dataList.map((d,i)=>layoutItems.find(x=>String(x.id)==='auto-'+i)).filter(Boolean);
+      const stations=auto.map((item,i)=>({item,data:dataList[i],index:i,queue:[],bufferQueue:[],current:null,remaining:0,loading:null,belt:null,done:0,processGroupId:item.processGroupId||null}));
+      const belts=layoutItems.filter(i=>i.type==='conveyor'||i.type==='roller');
+      if(!stations.length) throw new Error('Belum ada OP/QC dari tabel PE. Tambahkan data station terlebih dahulu.');
+      if(!belts.length) throw new Error('Belum ada Conveyor atau Roller di layout. Tambahkan minimal satu jalur.');
+      stations.forEach(s=>{s.belt=simStationBelt(s.item,belts);});
+      const primary=stations[0].belt, axis=simAxis(primary);
+      stations.sort((a,b)=>{const ca=simCenter(a.item),cb=simCenter(b.item);const pa=ca.x*axis.x+ca.y*axis.y,pb=cb.x*axis.x+cb.y*axis.y;return Math.abs(pa-pb)>2?pa-pb:ca.y-cb.y;});
+      stations.forEach((s,i)=>{s.index=i;s.ct=Math.max(0.05,Number(s.data.cycleTime)||Number(s.data.biggest)||0);s.belt=simStationBelt(s.item,belts);});
+      // Setiap Group OP/QC menjadi satu tahapan dengan beberapa resource paralel.
+      const stageMap=new Map(); simStages=[];
+      stations.forEach(st=>{
+        const key=st.processGroupId||('SINGLE-'+st.item.id);
+        if(!stageMap.has(key)){const stage={index:simStages.length,key,members:[],queue:[],belt:st.belt};stageMap.set(key,stage);simStages.push(stage);}
+        const stage=stageMap.get(key);stage.members.push(st);st.stage=stage;st.stageIndex=stage.index;
+      });
+      simStages.forEach((stage,i)=>{stage.index=i;stage.members.forEach(st=>st.stageIndex=i);});
+      return stations;
+    }
+    function simDispatchStages() {
+      simStages.forEach(stage=>{
+        // Produk baru dari jalur selalu mendapat slot kosong lebih dahulu.
+        stage.members.forEach(member=>{
+          if(!member.current && stage.queue.length){
+            const product=stage.queue.shift();
+            if(product.bufferType)simReleaseBuffer(product);
+            member.queue.push(product); simStartNextStation(member);
+          }
+        });
+        // Jika seluruh resource sibuk, visualisasikan WIP yang menunggu di meja/lantai.
+        if(stage.queue.length && stage.members.every(member=>!!member.current)){
+          const storageOwner=stage.members[0];
+          stage.queue.forEach(product=>{if(!product.bufferType)simStoreOverflow(storageOwner,product);});
+        }
+      });
+    }
+    function simCreateProduct(station) {
+      const id=simNextProductId++;
+      const c=simCenter(station.item);
+      const product={id,label:'P'+id,x:c.x,y:c.y+Math.max(35,(station.item.height||60)/2+22),state:'processing',stationIndex:0,stageIndex:0,progress:0,belt:null,from:null,to:null,travel:0,travelDuration:0,element:null};
+      const el=document.createElement('div');el.className='sim-product in-process';el.textContent=id;el.dataset.productId=id;
+      document.getElementById('layoutContentWrapper').appendChild(el);product.element=el;
+      simProducts.push(product);simMadeCount++;
+      simLog(`Produk ${product.label} mulai dikerjakan ${station.data.stationType||'OP'} ${station.data.station||station.index+1}.`);
+      return product;
+    }
+    function simGetOrCreateLoading(station) {
+      if(station.loading&&station.loading.isConnected)return station.loading;
+      const el=document.createElement('div');el.className='sim-loading';
+      document.getElementById('layoutContentWrapper').appendChild(el);station.loading=el;return el;
+    }
+    function simPlaceStationMarker(station) {
+      const c=simCenter(station.item);const loading=simGetOrCreateLoading(station);
+      loading.style.left=c.x+'px';loading.style.top=c.y+'px';
+      const obj=document.querySelector(`.layout-object[data-id="${station.item.id}"]`);
+      if(obj&&!obj.querySelector('.sim-station-badge')){const b=document.createElement('div');b.className='sim-station-badge';b.textContent='READY';obj.appendChild(b);}
+    }
+    function simSetStationState(station,state) {
+      const obj=document.querySelector(`.layout-object[data-id="${station.item.id}"]`);
+      if(!obj)return;
+      const b=obj.querySelector('.sim-station-badge');if(b)b.textContent=state;
+      const loading=simGetOrCreateLoading(station);loading.classList.toggle('active',state==='WORKING');
+      let alertMark=obj.querySelector('.sim-idle-alert');
+      const idle=(state==='READY' && !station.current && !station.queue.length && !station.bufferQueue.length && (!station.stage || !station.stage.queue.length));
+      if(idle){obj.classList.add('has-idle-alert');if(!alertMark){alertMark=document.createElement('div');alertMark.className='sim-idle-alert';alertMark.textContent='?';obj.appendChild(alertMark);}}
+      else {if(alertMark)alertMark.remove();obj.classList.remove('has-idle-alert');}
+    }
+    function simNearestStationForTable(table) {
+      const c=simCenter(table);let best=null,bestD=Infinity;
+      simStations.forEach(st=>{const d=simDistance(c,simCenter(st.item));if(d<bestD){bestD=d;best=st;}});
+      return best;
+    }
+    function simFloorPoint(station,count) {
+      const sc=simCenter(station.item);
+      const beltPoint=station.belt?simNearestPointOnBelt(sc,station.belt):{x:sc.x,y:sc.y-1};
+      let dx=sc.x-beltPoint.x,dy=sc.y-beltPoint.y,len=Math.hypot(dx,dy)||1;dx/=len;dy/=len;
+      const step=23,cols=4,row=Math.floor((count-1)/cols),col=(count-1)%cols;
+      return {x:sc.x+dx*(Math.max(station.item.width||60,station.item.height||60)/2+42+row*step)+(-dy)*(col-1.5)*step,
+              y:sc.y+dy*(Math.max(station.item.width||60,station.item.height||60)/2+42+row*step)+(dx)*(col-1.5)*step};
+    }
+    function simAddBufferBadge(itemId,count,label) {
+      const el=document.querySelector(`.layout-object[data-id="${itemId}"]`);if(!el)return;
+      let badge=el.querySelector('.sim-buffer-count');
+      if(!badge){badge=document.createElement('div');badge.className='sim-buffer-count';el.appendChild(badge);}
+      badge.textContent=`${label} ${count}`;
+    }
+    function simStoreOverflow(station,product) {
+      // Meja hanya boleh dipakai station terdekatnya dan hanya jika belum ditempati.
+      const candidates=layoutItems.filter(i=>i.type==='meja')
+        .map(table=>({table,owner:simNearestStationForTable(table),distance:simDistance(simCenter(table),simCenter(station.item))}))
+        .filter(x=>x.owner===station && (!simTableOwners[x.table.id] || simTableOwners[x.table.id]===station.item.id))
+        .sort((a,b)=>a.distance-b.distance);
+      const chosen=candidates.find(x=>simTableOwners[x.table.id]===station.item.id) || candidates.find(x=>(simTableCounts[x.table.id]||0)===0);
+      if(chosen){
+        const table=chosen.table;simTableOwners[table.id]=station.item.id;
+        const count=(simTableCounts[table.id]||0)+1;simTableCounts[table.id]=count;
+        product.bufferType='table';product.bufferId=table.id;product.state='buffered';
+        const c=simCenter(table);product.x=c.x+(count%3-1)*7;product.y=c.y-8-Math.floor((count-1)/3)*5;
+        simAddBufferBadge(table.id,count,'BUFFER');
+        simLog(`${product.label} tertahan di ${station.data.stationType||'OP'} ${station.data.station||station.index+1}; ditumpuk pada meja buffer milik station ini (${count} pcs).`);
+      } else {
+        const n=(simFloorCounts[station.item.id]||0)+1;simFloorCounts[station.item.id]=n;
+        product.bufferType='floor';product.bufferId=station.item.id;product.state='buffered';
+        const pt=simFloorPoint(station,n);product.x=pt.x;product.y=pt.y;
+        let tag=document.querySelector(`.sim-floor-tag[data-station-id="${station.item.id}"]`);
+        if(!tag){tag=document.createElement('div');tag.className='sim-floor-tag';tag.dataset.stationId=station.item.id;document.getElementById('layoutContentWrapper').appendChild(tag);}
+        tag.style.left=pt.x+'px';tag.style.top=(pt.y+17)+'px';tag.textContent=`LANTAI · ${n} PCS`;
+        simLog(`${product.label} tertahan di ${station.data.stationType||'OP'} ${station.data.station||station.index+1}; meja kiri/kanan tidak tersedia, produk diletakkan di lantai belakang OP.`);
+      }
+      product.element.classList.remove('in-process');
+    }
+    function simReleaseBuffer(product) {
+      if(product.bufferType==='table'){
+        const id=product.bufferId;simTableCounts[id]=Math.max(0,(simTableCounts[id]||1)-1);
+        if(simTableCounts[id]===0){delete simTableCounts[id];delete simTableOwners[id];const el=document.querySelector(`.layout-object[data-id="${id}"] .sim-buffer-count`);if(el)el.remove();}
+      } else if(product.bufferType==='floor'){
+        const id=product.bufferId;simFloorCounts[id]=Math.max(0,(simFloorCounts[id]||1)-1);
+        const tag=document.querySelector(`.sim-floor-tag[data-station-id="${id}"]`);
+        if(tag){if(simFloorCounts[id]===0)tag.remove();else tag.textContent=`LANTAI · ${simFloorCounts[id]} PCS`;}
+      }
+      product.bufferType=null;product.bufferId=null;
+    }
+    function simStartNextStation(station) {
+      if(station.current)return;
+      let product=null,fromBuffer=false;
+      // Prioritas 1: produk baru yang baru datang dari conveyor.
+      if(station.queue.length) product=station.queue.shift();
+      // Prioritas 2: stok buffer (meja/lantai), hanya saat conveyor/arrival queue kosong.
+      else if(station.bufferQueue.length){product=station.bufferQueue.shift();fromBuffer=true;simReleaseBuffer(product);}
+      if(!product)return;
+      station.current=product;station.remaining=station.ct;
+      product.state='processing';product.stationIndex=station.stageIndex??station.index;product.element.classList.add('in-process');
+      const c=simCenter(station.item);product.x=c.x;product.y=c.y+Math.max(35,(station.item.height||60)/2+22);
+      simSetStationState(station,'WORKING');
+      simLog(`${product.label} mulai proses ${station.data.stationType||'OP'} ${station.data.station||station.index+1} · CT ${station.ct.toFixed(2)}s${fromBuffer?' (diambil dari buffer karena conveyor kosong)':''}.`);
+    }
+    function simOutputPallet(product,lastStation) {
+      const palets=layoutItems.filter(i=>i.type==='palet');
+      let pallet=null;
+      if(palets.length){const c=simCenter(lastStation.item);pallet=palets.sort((a,b)=>simDistance(c,simCenter(a))-simDistance(c,simCenter(b)))[0];}
+      if(pallet){
+        const count=(simPalletCounts[pallet.id]||0)+1;simPalletCounts[pallet.id]=count;
+        const el=document.querySelector(`.layout-object[data-id="${pallet.id}"]`);
+        if(el){let badge=el.querySelector('.sim-pallet-count');if(!badge){badge=document.createElement('div');badge.className='sim-pallet-count';el.appendChild(badge);}badge.textContent='+'+count;}
+        const c=simCenter(pallet);product.x=c.x+(count%3-1)*7;product.y=c.y-8-Math.floor((count-1)/3)*5;
+        simLog(`${product.label} selesai dan ditumpuk pada Palet (${count} pcs).`);
+      } else {
+        const c=simCenter(lastStation.item);product.x=c.x+45+(simFinishedCount%5)*12;product.y=c.y+45+Math.floor(simFinishedCount/5)*9;
+        simLog(`${product.label} selesai. Tidak ada palet, produk diletakkan di area bawah/cecer.`);
+      }
+      product.state='finished';product.element.classList.remove('in-process');simFinishedCount++;
+    }
+    function simCompleteStation(station) {
+      const product=station.current;if(!product)return;
+      station.current=null;station.done++;simSetStationState(station,'READY');product.element.classList.remove('in-process');
+      const stage=station.stage||simStages[station.stageIndex??station.index];
+      if(!stage || stage.index===simStages.length-1){simOutputPallet(product,station);return;}
+      const nextStage=simStages[stage.index+1],next=nextStage.members[0],belt=nextStage.belt||next.belt;
+      if(!belt){product.state='blocked';simLog(`${product.label} tertahan: proses berikutnya tidak menemukan conveyor/roller.`);return;}
+      const from=simCenter(station.item),to=simCenter(next.item),p1=simNearestPointOnBelt(from,belt),p2=simNearestPointOnBelt(to,belt);
+      product.state='moving';product.belt=belt;product.from=p1;product.to=p2;product.travel=0;product.travelDuration=Math.max(0.2,1/(Math.max(0.01,Number(belt.speed)||0.5)));
+      product.x=p1.x;product.y=p1.y;product.nextStageIndex=nextStage.index;
+      simLog(`${product.label} selesai di ${station.data.stationType} ${station.data.station||station.index+1}; menuju proses berikutnya${nextStage.members.length>1?' (Group paralel)':''} lewat ${belt.type.toUpperCase()}.`);
+    }
+    function simStep(dt) {
+      if(!simStations.length)return;
+      const firstStage=simStages[0],first=firstStage?.members[0];
+      if(first){simOp1Clock+=dt;if(simOp1Clock>=first.ct){simOp1Clock-=first.ct;firstStage.queue.push(simCreateProduct(first));}}
+      simDispatchStages();
+      simStations.forEach(st=>{if(st.current){st.remaining-=dt;if(st.remaining<=0)simCompleteStation(st);}});
+      simProducts.forEach(p=>{
+        if(p.state!=='moving')return;
+        const belt=p.belt;if(belt.type==='conveyor'&&belt.animating===false)return;
+        const nextStage=simStages[p.nextStageIndex];const next=nextStage?.members[0];
+        if(belt.type==='roller'&&nextStage?.members.some(m=>m.current))return;
+        p.travel+=dt;const t=Math.min(1,p.travel/p.travelDuration);p.x=p.from.x+(p.to.x-p.from.x)*t;p.y=p.from.y+(p.to.y-p.from.y)*t;
+        if(t>=1&&nextStage){p.stationIndex=nextStage.index;p.state='queued';p.element.classList.remove('in-process');nextStage.queue.push(p);simLog(`${p.label} sampai di proses ${next.data.stationType} ${next.data.station||next.index+1}${nextStage.members.length>1?' (Group paralel)':''}; mencari OP/QC yang kosong.`);}
+      });
+      simDispatchStages();
+      simProducts.forEach(p=>{p.element.style.left=p.x+'px';p.element.style.top=p.y+'px';});
+      simStations.forEach(st=>{if(!st.current)simSetStationState(st,st.queue.length?'WAIT':st.bufferQueue.length?'BUFFER':(st.stage?.queue.length?'WAIT':'READY'));});
+      simUpdatePanel();
+    }
+    function simFrame(ts) {
+      if(simState!=='running')return;
+      if(!simLastFrame)simLastFrame=ts;
+      const dt=Math.min(0.1,(ts-simLastFrame)/1000);simLastFrame=ts;
+      simAccumulator+=dt;
+      while(simAccumulator>=0.05){simStep(0.05);simAccumulator-=0.05;}
+      simRaf=requestAnimationFrame(simFrame);
+    }
+    function startAssemblySimulation() {
+      if(simState==='running')return;
+      if(simState==='stopped'){
+        try{simStations=simBuildStations();}catch(e){alert(e.message);return;}
+        simProducts=[];simMadeCount=0;simFinishedCount=0;simNextProductId=1;simOp1Clock=0;simPalletCounts={};simTableCounts={};simTableOwners={};simFloorCounts={};simLogRows=[];
+        document.querySelectorAll('.sim-product,.sim-loading,.sim-pallet-count,.sim-buffer-count,.sim-floor-tag,.sim-station-badge,.sim-idle-alert').forEach(e=>e.remove());
+        simStations.forEach(st=>{st.queue=[];st.bufferQueue=[];st.current=null;st.remaining=0;st.done=0;simPlaceStationMarker(st);});
+        // Produk pertama langsung mulai diproses di OP/QC pertama.
+        const firstStage=simStages[0],first=firstStage.members[0];firstStage.queue.push(simCreateProduct(first));simDispatchStages();
+        simLog(`Simulasi dimulai. ${simStations.length} OP/QC dalam ${simStages.length} tahapan proses; Group OP/QC berjalan paralel.`);
+      }
+      simState='running';simLastFrame=0;simAccumulator=0;simUpdatePanel();simRaf=requestAnimationFrame(simFrame);
+    }
+    function pauseAssemblySimulation(){if(simState!=='running')return;simState='paused';if(simRaf)cancelAnimationFrame(simRaf);simRaf=null;simUpdatePanel();simLog('Simulasi dijeda.');}
+    function stopAssemblySimulation(){if(simRaf)cancelAnimationFrame(simRaf);simRaf=null;simState='stopped';
+      document.querySelectorAll('.sim-product,.sim-loading,.sim-pallet-count,.sim-buffer-count,.sim-floor-tag,.sim-station-badge,.sim-idle-alert').forEach(e=>e.remove());
+      simStations=[];simStages=[];simProducts=[];simMadeCount=0;simFinishedCount=0;simOp1Clock=0;simPalletCounts={};simTableCounts={};simTableOwners={};simFloorCounts={};simLogRows=[];
+      simLog('Simulasi di-reset.');simUpdatePanel();}
+
+    // INIT
+    (function init() {
+      spawnOffsetCounter = 0;
+      try {
+        const manifest = { name: 'PE Time Analysis', short_name: 'PE Time', start_url: '.', display: 'standalone', background_color: '#e0e7ff', theme_color: '#1e3a8a', icons: [] };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) { console.warn('PWA manifest gagal:', e); }
+      const btn = document.getElementById('btnSnapToggle');
+      const lbl = document.getElementById('snapLabel');
+      if (btn) btn.classList.toggle('snap-active', snapEnabled);
+      if (lbl) lbl.textContent = 'Snap: ' + (snapEnabled ? 'ON' : 'OFF');
+      renderTable();
+      renderLayout();
+      renderAll();
+      if (currentType) {
+        const ct = document.getElementById('chartTitle');
+        if (ct) ct.innerText = currentType.toUpperCase();
+      }
+      pushHistory();
+      floatingWidget.style.display = 'none';
+    })();
+  </script>
 </body>
 </html>
