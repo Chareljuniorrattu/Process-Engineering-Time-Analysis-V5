@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Process Engineering - Smart Assembly Layout</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" data-library="html2canvas" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" data-library="XLSX" defer></script>
 
   <style>
     * { box-sizing: border-box; font-family: Arial, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -24,6 +25,22 @@
     @keyframes marqueeLeft { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(-100%,0,0); } }
     @keyframes marqueeRight { 0% { transform: translate3d(-100%,0,0); } 100% { transform: translate3d(0,0,0); } }
 
+
+    /* Navigasi dua tampilan: menu burger di bawah running text atas. */
+    .view-switcher { position:fixed; top:54px; right:18px; z-index:10020; }
+    .view-burger { width:42px; height:38px; padding:0; border-radius:9px; background:#1e3a8a; color:#fff; font-size:21px; box-shadow:0 3px 10px #0f172a44; }
+    .view-menu { display:none; position:absolute; top:44px; right:0; min-width:150px; padding:6px; background:#fff; border:1px solid #93c5fd; border-radius:10px; box-shadow:0 8px 24px #0f172a33; }
+    .view-menu.open { display:block; }
+    .view-menu button { display:block; width:100%; text-align:left; padding:10px 12px; margin:2px 0; background:#eff6ff; color:#1e3a8a; border-radius:7px; }
+    .view-menu button.active { background:#1e3a8a; color:#fff; }
+    body[data-active-view="layout"] .view-pe-input,
+    body[data-active-view="layout"] .view-pe-table,
+    body[data-active-view="layout"] .view-pe-dashboard { display:none !important; }
+    body[data-active-view="layout"] .view-pe-table-title { display:none !important; }
+    body[data-active-view="pe"] .view-layout { display:none !important; }
+    body[data-active-view="layout"] .container { max-width:none; width:100%; }
+    @media (max-width:600px) { .view-switcher { top:52px; right:10px; } }
+
     h1 { text-align: center; color: #1e3a8a; margin-bottom: 25px; font-weight: 800; margin-top: 20px; }
     .container { max-width: 1200px; margin: auto; }
     .card { background: #ffffff; padding: 24px; border-radius: 14px; box-shadow: 0 4px 14px rgba(30,58,138,0.15); margin-bottom: 20px; }
@@ -39,12 +56,72 @@
     .btn-export { background: #059669; color: white; }
     .btn-export:hover { background: #047857; }
 
+    /* PE Time Study: tampilkan sekitar 5 station, sisanya melalui scrollbar vertikal. */
     .table-container { overflow-x: auto; }
+    .view-pe-table { max-height: 315px; overflow-y: auto; overflow-x: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+    .view-pe-table #dataTable { margin-top: 0; }
+    .view-pe-table #dataTable thead th { position: sticky; top: 0; z-index: 3; }
+    .view-pe-table #dataTable tbody tr { height: 43px; }
+    .view-pe-table #dataTable td { padding-top: 9px; padding-bottom: 9px; }
     table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
     table th, table td { border: 1px solid #cbd5e1; padding: 12px 10px; text-align: center; }
     table th { background: #1e3a8a; color: white; }
     table tbody tr:nth-child(even) { background-color: #f8fafc; }
     .bottleneck { background: #fee2e2 !important; color: #b91c1c; font-weight: bold; }
+
+
+    /* Spawn dock berada di dalam viewport layout, scroll horizontal terpisah. */
+    .layout-spawn-dock {
+      position: sticky; top: 0; left: 0; z-index: 500;
+      width: 100%; min-width: 100%; box-sizing: border-box;
+      padding: 7px 10px 6px; background: rgba(226,232,240,0.97);
+      border-bottom: 2px solid #94a3b8; box-shadow: 0 3px 10px rgba(15,23,42,0.12);
+    }
+    .layout-spawn-row { padding:2px 0 5px; }
+    .layout-spawn-row.is-empty { padding:2px 0 3px; }
+    .layout-spawn-row.is-empty .layout-spawn-scroll { display:none; }
+    .layout-spawn-row.is-empty .layout-spawn-items { min-height:0; }
+    .layout-spawn-row.is-empty .spawn-empty-label { display:block; padding:3px 8px 2px; }
+    .layout-spawn-row + .layout-spawn-row { border-top:1px dashed #94a3b8; padding-top:6px; margin-top:2px; }
+    .layout-spawn-title { display:flex; align-items:center; gap:10px; color:#1e3a8a; font-size:11px; font-weight:900; margin:0 0 5px 2px; white-space:nowrap; }
+    .layout-spawn-title span { color:#64748b; font-size:9px; font-weight:600; }
+    .layout-spawn-scroll { width:100%; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; touch-action:pan-x; scrollbar-width:thin; scrollbar-color:#64748b #cbd5e1; -webkit-overflow-scrolling:touch; padding:1px 1px 6px; }
+    .layout-spawn-scroll::-webkit-scrollbar { height:8px; }
+    .layout-spawn-scroll::-webkit-scrollbar-track { background:#cbd5e1; border-radius:10px; }
+    .layout-spawn-scroll::-webkit-scrollbar-thumb { background:#64748b; border-radius:10px; }
+    .layout-spawn-items { display:flex; flex-flow:row nowrap; align-items:center; gap:8px; width:max-content; min-height:54px; }
+    .spawn-tray-item { flex:0 0 86px; width:86px; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:1px solid #94a3b8; border-radius:8px; background:#fff; color:#1e293b; font-size:11px; font-weight:800; cursor:grab; user-select:none; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+    .spawn-tray-item:active { cursor:grabbing; }
+    .spawn-tray-item .tray-icon { font-size:18px; }
+    .spawn-empty-label { color:#64748b; font-size:11px; padding:8px 10px; white-space:nowrap; }
+    .layout-spawn-items .ft-btn { flex:0 0 76px; width:76px; min-width:76px; min-height:48px; }
+    body.layout-fullscreen-active .layout-spawn-dock { z-index:99991; }
+    @media (max-width:600px) { .layout-spawn-title span {display:none;} .layout-spawn-items .ft-btn {flex-basis:68px;width:68px;min-width:68px;} }
+
+
+    /* Panel referensi Station + Job Title di sisi kanan, tepat di bawah scrollbar kedua spawn dock. */
+    .layout-station-panel {
+      /* Fixed terhadap viewport: tidak ikut bergeser saat canvas/page di-scroll X atau Y. */
+      position:fixed; z-index:99995; top:195px; right:auto; left:8px; width:258px;
+      max-width:calc(100vw - 16px); max-height:calc(100vh - 215px);
+      display:flex; flex-direction:column; background:rgba(255,255,255,.97); border:1px solid #94a3b8;
+      border-radius:10px; box-shadow:0 5px 18px rgba(15,23,42,.2); overflow:hidden;
+      transition:width .18s ease; will-change:width; contain:layout paint;
+    }
+    .layout-station-panel.collapsed { width:36px; }
+    .layout-station-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 8px; background:#1e3a8a; color:white; font-size:11px; font-weight:900; min-height:36px; }
+    .layout-station-panel.collapsed .layout-station-head { justify-content:center; padding:5px 2px; }
+    .layout-station-panel.collapsed .layout-station-heading,
+    .layout-station-panel.collapsed .layout-station-list { display:none; }
+    .layout-station-toggle { flex:0 0 26px; width:26px; height:26px; padding:0; border-radius:6px; background:#fff; color:#1e3a8a; font-size:17px; line-height:1; }
+    .layout-station-list { overflow-y:auto; min-height:0; padding:5px; }
+    .layout-station-row { display:grid; grid-template-columns:62px minmax(0,1fr); gap:6px; align-items:start; padding:7px 6px; border-bottom:1px solid #e2e8f0; font-size:11px; }
+    .layout-station-row:last-child { border-bottom:0; }
+    .layout-station-number { color:#1d4ed8; font-weight:900; white-space:nowrap; }
+    .layout-station-job { color:#1e293b; font-weight:700; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+    .layout-station-empty { color:#64748b; font-size:11px; padding:10px 7px; }
+    body.layout-fullscreen-active .layout-station-panel { z-index:99997; }
+    @media (max-width:600px) { .layout-station-panel { width:218px; top:195px; right:6px; max-height:calc(100vh - 215px); } .layout-station-panel.collapsed { width:34px; } }
 
     .layout-editor-area {
       position: relative; width: 100%; height: 600px;
@@ -81,6 +158,8 @@
       touch-action: none;
     }
     .layout-object:active { cursor: grabbing; }
+    .pallet-number-badge { position:absolute; top:-1px; left:50%; transform:translateX(-50%); z-index:25; background:#1d4ed8; color:#fff; border:2px solid #fff; border-radius:0 0 8px 8px; padding:3px 8px; font-size:12px; line-height:1.1; font-weight:1000; white-space:nowrap; box-shadow:0 2px 5px rgba(0,0,0,.3); pointer-events:none; }
+    .layout-object.obj-palet .pallet-number-badge, .layout-object.obj-palet_barang .pallet-number-badge { top:-1px; }
     .layout-object.selected { box-shadow: 0 0 0 3px #2563eb, 0 8px 20px rgba(0,0,0,0.3); z-index: 15; }
     .layout-object.multi-selected { box-shadow: 0 0 0 3px #8b5cf6, 0 0 20px rgba(139,92,246,0.5); z-index: 15; }
     .layout-object.edit-mode { box-shadow: 0 0 0 3px #10b981, 0 8px 20px rgba(0,0,0,0.3); z-index: 16; overflow: visible; }
@@ -204,6 +283,14 @@
     .ft-section { display: flex; flex-direction: column; gap: 6px; }
     .ft-section-title { font-size: 10px; font-weight: 900; color: #64748b; letter-spacing: 1px; text-transform: uppercase; padding: 2px 0; border-bottom: 1px solid #e2e8f0; }
     .ft-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    /* Spawn palette memiliki scroll horizontal sendiri, terpisah dari canvas layout. */
+    .spawn-palette-scroll { width: 100%; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 2px 1px 9px; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #64748b #e2e8f0; -webkit-overflow-scrolling: touch; }
+    .spawn-palette-scroll::-webkit-scrollbar { height: 9px; }
+    .spawn-palette-scroll::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 10px; }
+    .spawn-palette-scroll::-webkit-scrollbar-thumb { background: #64748b; border-radius: 10px; }
+    .spawn-palette-scroll .ft-grid { display: flex; flex-wrap: nowrap; width: max-content; min-width: max-content; gap: 7px; }
+    .spawn-palette-scroll .ft-btn { flex: 0 0 76px; width: 76px; min-width: 76px; }
+    @media (max-width: 600px) { .spawn-palette-scroll .ft-btn { flex-basis: 68px; width: 68px; min-width: 68px; } }
     .ft-btn {
       background: #f1f5f9; color: #1e293b; border: 1px solid #e2e8f0;
       border-radius: 8px; padding: 8px 4px; font-size: 10px; font-weight: 700;
@@ -506,10 +593,18 @@
     <div class="track-left">WEB DEVELOPER CHAREL JUNIOR RATTU &nbsp;&nbsp;&bull;&nbsp;&nbsp; PROCESS ENGINEERING TIME ANALYSIS SYSTEM &nbsp;&nbsp;&bull;&nbsp;&nbsp;</div>
   </div>
 
+  <div class="view-switcher" id="viewSwitcher">
+    <button type="button" class="view-burger" id="viewBurgerBtn" onclick="toggleViewMenu()" aria-label="Buka pilihan tampilan" title="Pilih tampilan">☰</button>
+    <div class="view-menu" id="viewMenu">
+      <button type="button" id="viewPeBtn" class="active" onclick="setMainView('pe')">📊 PE</button>
+      <button type="button" id="viewLayoutBtn" onclick="setMainView('layout')">🏭 LAYOUT</button>
+    </div>
+  </div>
+
   <div class="container">
     <h1>PROCESS ENGINEERING - TIME ANALYSIS</h1>
 
-    <div class="card">
+    <div class="card view-pe-input">
       <h2>Process Time Input</h2>
       <div class="grid">
         <div><label>Name Type</label><input type="text" id="typeName" placeholder="Contoh: TYPE A" /></div>
@@ -527,20 +622,19 @@
         <div><label>Time Step 4 (s)</label><input type="number" id="s4" step="0.01" /></div>
         <div><label>Time Step 5 (s)</label><input type="number" id="s5" step="0.01" /></div>
         <div><label>Hour / Day</label><input type="number" id="workHour" value="7" /></div>
-        <div><label>ManPower</label><input type="number" id="operator" value="1" /></div>
       </div>
       <input type="hidden" id="editIndex" value="-1" />
       <button class="btn-add" id="btnSubmit" onclick="addData()">+ Tambah Data</button>
     </div>
 
     <div class="card">
-      <h2>Time Study Analysis</h2>
-      <div class="table-container">
+      <h2 class="view-pe-table-title">Time Study Analysis</h2>
+      <div class="table-container view-pe-table">
         <table id="dataTable">
           <thead>
             <tr>
               <th>Station</th><th>Type</th><th>Job Title</th><th>Role</th>
-              <th>ManPower</th><th>X1</th><th>X2</th><th>X3</th><th>X4</th><th>X5</th>
+              <th>X1</th><th>X2</th><th>X3</th><th>X4</th><th>X5</th>
               <th>Average</th><th>Maximum</th><th>Minimum</th>
               <th>Output / Hour</th><th>Output / Day</th><th>Status</th><th>Action</th>
             </tr>
@@ -549,7 +643,7 @@
         </table>
       </div>
 
-      <div style="margin-top: 40px;">
+      <div class="view-layout" style="margin-top: 40px;">
         <h3 style="color: #1e3a8a; margin-bottom: 15px;">🏭 Interactive Assembly Layout</h3>
 
         <div id="floatToolbar">
@@ -561,18 +655,21 @@
             </div>
           </div>
           <div class="ft-body">
-            <div class="ft-section">
+            <div class="ft-section" id="toolbarSpawnSection">
               <div class="ft-section-title">➕ Spawn Object</div>
+              <div class="spawn-palette-scroll" id="spawnPaletteScroll" aria-label="Daftar tombol spawn, geser ke samping">
               <div class="ft-grid">
-                <button class="ft-btn spawn-meja" onclick="spawnObject('meja')"><span class="ft-btn-icon">🪑</span><span>Meja</span></button>
-                <button class="ft-btn spawn-chute" onclick="spawnObject('chute')"><span class="ft-btn-icon">📥</span><span>Chute</span></button>
-                <button class="ft-btn spawn-palet" onclick="spawnObject('palet')"><span class="ft-btn-icon">🧱</span><span>Palet</span></button>
-                <button class="ft-btn spawn-conveyor" onclick="spawnObject('conveyor')"><span class="ft-btn-icon">➡️</span><span>Conveyor</span></button>
-                <button class="ft-btn" style="background:#e2e8f0;border-color:#64748b;color:#334155;" onclick="spawnObject('roller')"><span class="ft-btn-icon">⚙️</span><span>Roller</span></button>
-                <button class="ft-btn spawn-panah" onclick="spawnObject('panah')"><span class="ft-btn-icon">🏹</span><span>Panah</span></button>
-                <button class="ft-btn spawn-strapping" onclick="spawnObject('strapping')"><span class="ft-btn-icon">🔧</span><span>Strapping</span></button>
-                <button class="ft-btn spawn-laser" onclick="spawnObject('laser')"><span class="ft-btn-icon">🔦</span><span>Laser</span></button>
-                <button class="ft-btn spawn-txt" onclick="spawnObject('txt')"><span class="ft-btn-icon">📝</span><span>TXT</span></button>
+                <button draggable="true" class="ft-btn spawn-meja" onclick="spawnObject('meja')"><span class="ft-btn-icon">🪑</span><span>Meja</span></button>
+                <button draggable="true" class="ft-btn spawn-chute" onclick="spawnObject('chute')"><span class="ft-btn-icon">📥</span><span>Chute</span></button>
+                <button draggable="true" class="ft-btn spawn-palet" onclick="spawnObject('palet')"><span class="ft-btn-icon">🧱</span><span>Palet Hasil</span></button>
+                <button draggable="true" class="ft-btn spawn-palet" style="background:#dcfce7;border-color:#16a34a;color:#166534;" onclick="spawnObject('palet_barang')"><span class="ft-btn-icon">📦</span><span>Palet Barang</span></button>
+                <button draggable="true" class="ft-btn spawn-conveyor" onclick="spawnObject('conveyor')"><span class="ft-btn-icon">➡️</span><span>Conveyor</span></button>
+                <button draggable="true" class="ft-btn" style="background:#e2e8f0;border-color:#64748b;color:#334155;" onclick="spawnObject('roller')"><span class="ft-btn-icon">⚙️</span><span>Roller</span></button>
+                <button draggable="true" class="ft-btn spawn-panah" onclick="spawnObject('panah')"><span class="ft-btn-icon">🏹</span><span>Panah</span></button>
+                <button draggable="true" class="ft-btn spawn-strapping" onclick="spawnObject('strapping')"><span class="ft-btn-icon">🔧</span><span>Strapping</span></button>
+                <button draggable="true" class="ft-btn spawn-laser" onclick="spawnObject('laser')"><span class="ft-btn-icon">🔦</span><span>Laser</span></button>
+                <button draggable="true" class="ft-btn spawn-txt" onclick="spawnObject('txt')"><span class="ft-btn-icon">📝</span><span>TXT</span></button>
+              </div>
               </div>
             </div>
 
@@ -643,6 +740,27 @@
         <button id="ftToggleBtn" onclick="ftShow()" title="Buka Layout Tools">🏭</button>
 
         <div class="layout-editor-area" id="layoutCanvas">
+          <div class="layout-spawn-dock" id="layoutSpawnDock">
+            <div class="layout-spawn-row">
+              <div class="layout-spawn-title">👷 OP &amp; QC <span>Object operator dan quality control · Scroll ke samping</span></div>
+              <div class="layout-spawn-scroll" id="layoutPeopleSpawnScroll" aria-label="Object OP dan QC, geser ke samping">
+                <div class="layout-spawn-items" id="layoutPeopleSpawnItems"><span class="spawn-empty-label">Belum ada OP/QC yang menunggu dipindahkan.</span></div>
+              </div>
+            </div>
+            <div class="layout-spawn-row">
+              <div class="layout-spawn-title">🧰 PERLENGKAPAN LAYOUT <span>Meja, palet, conveyor, roller, chute, laser, dan lainnya · Scroll ke samping</span></div>
+              <div class="layout-spawn-scroll" id="layoutEquipmentSpawnScroll" aria-label="Object perlengkapan layout, geser ke samping">
+                <div class="layout-spawn-items" id="layoutEquipmentSpawnItems"><span class="spawn-empty-label">Belum ada perlengkapan yang menunggu dipindahkan.</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="layout-station-panel" id="layoutStationPanel">
+            <div class="layout-station-head">
+              <span class="layout-station-heading">📋 STATION &amp; JOB TITLE</span>
+              <button type="button" class="layout-station-toggle" id="layoutStationToggle" onclick="toggleLayoutStationPanel()" title="Sembunyikan daftar Station">→</button>
+            </div>
+            <div class="layout-station-list" id="layoutStationList"><div class="layout-station-empty">Belum ada data station.</div></div>
+          </div>
           <div id="layoutContentWrapper">
             <div id="selectionBox"></div>
             <div class="empty-hint" id="emptyHint">
@@ -659,10 +777,11 @@
         </div>
         <button class="fs-exit-fab" id="fsExitFab" onclick="exitLayoutFullscreen()" title="Keluar Full Screen">✕</button>
         <div style="text-align:center; font-size:12px; color:#64748b; margin-top:5px;">
-          <b>Tips:</b> 3x tap / klik untuk setting · 2x tap / double-click untuk resize · Drag untuk pindah
+          <b>Tips:</b> 3x klik OP/QC untuk atur palet sumber & metode kerja · 2x klik untuk resize · Drag untuk pindah
         </div>
       </div>
 
+      <div class="view-pe-dashboard">
       <h3 style="color: #1e3a8a; margin-top: 35px; margin-bottom: 5px;">📊 Production Line Dashboard</h3>
       <div class="pe-dashboard-grid">
         <div class="pe-metric-card" id="peEffCard">
@@ -694,13 +813,16 @@
       <div class="summary">
         <div class="summary-box"><h3>Production Output / Day</h3><p id="totalOutput">0</p></div>
         <div class="summary-box"><h3>Production Output / Hour</h3><p id="totalPerJam">0</p></div>
-        <div class="summary-box"><h3>Total ManPower</h3><p id="totalManPower">0</p></div>
+        <div class="summary-box"><h3>Total Station / OP</h3><p id="totalStations">0</p></div>
         <div class="summary-box"><h3>Line Balancing Efficiency</h3><p id="bottleneckPos">0%</p></div>
       </div>
 
       <div class="footer-btn">
         <button class="btn-export" onclick="exportExcel()">Export Excel</button>
+        <button class="btn-add" onclick="importExcel()">Import Excel</button>
+        <input id="excelImportFile" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelImport(event)" />
         <button onclick="clearAllData()" style="background:#ef4444;color:white;">Clear All Data</button>
+      </div>
       </div>
     </div>
   </div>
@@ -734,7 +856,7 @@
         <button class="fw-menu-item" onclick="fwOpenWidget('calculator')"><div class="fw-menu-icon icon-calculator">🧮</div><span class="fw-menu-label">Kalkulator</span></button>
         <button class="fw-menu-item" onclick="fwOpenWidget('camera')"><div class="fw-menu-icon icon-camera">📷</div><span class="fw-menu-label">Kamera</span></button>
         <button class="fw-menu-item" onclick="fwOpenWidget('youtube')"><div class="fw-menu-icon icon-youtube">▶️</div><span class="fw-menu-label">YouTube</span></button>
-        <button class="fw-menu-item" onclick="exportExcel(); fwBackToMenu();"><div class="fw-menu-icon icon-export">📊</div><span class="fw-menu-label">Export</span></button>
+        <button class="fw-menu-item" onclick="exportExcel(); fwBackToMenu();"><div class="fw-menu-icon icon-export">📊</div><span class="fw-menu-label">Export Excel</span></button>
         <button class="fw-menu-item" onclick="if(confirm('Hapus semua data?')){clearAllData();} fwBackToMenu();"><div class="fw-menu-icon icon-reset">🗑</div><span class="fw-menu-label">Reset</span></button>
         <button class="fw-menu-item" onclick="aiBicara('Halo, saya AI asisten Proses Engineering.'); fwBackToMenu();"><div class="fw-menu-icon icon-ai">🤖</div><span class="fw-menu-label">AI</span></button>
         <button class="fw-menu-item" onclick="window.location.reload();"><div class="fw-menu-icon icon-refresh">🔄</div><span class="fw-menu-label">Refresh</span></button>
@@ -762,36 +884,61 @@
     // ============================================================
     // STATE GLOBAL
     // ============================================================
-    let dataList = JSON.parse(localStorage.getItem('peData')) || [];
-    let currentType = localStorage.getItem('peType') || "";
-    let layoutItems = JSON.parse(localStorage.getItem('peLayoutItems')) || [];
+    function readStorageText(key, fallback='') { try { return localStorage.getItem(key) ?? fallback; } catch (error) { console.warn('Storage tidak tersedia:',error); return fallback; } }
+    function writeStorageText(key, value) { try { localStorage.setItem(key, value); return true; } catch (error) { console.warn('Gagal menulis storage:',error); return false; } }
+    function readStorageJSON(key, fallback) {
+      try { const raw = readStorageText(key, ''); return raw ? JSON.parse(raw) : fallback; }
+      catch (error) { console.warn('Data storage rusak untuk', key, error); return fallback; }
+    }
+    const externalLibraryLoads = {};
+    function ensureExternalLibrary(globalName, src) {
+      if (window[globalName]) return Promise.resolve(window[globalName]);
+      if (externalLibraryLoads[globalName]) return externalLibraryLoads[globalName];
+      externalLibraryLoads[globalName] = new Promise((resolve,reject) => {
+        const script=document.createElement('script'); script.src=src; script.async=true;
+        script.onload=()=>window[globalName]?resolve(window[globalName]):reject(new Error('Library '+globalName+' tidak tersedia.'));
+        script.onerror=()=>reject(new Error('Gagal memuat library '+globalName+'. Periksa koneksi internet.'));
+        document.head.appendChild(script);
+      });
+      return externalLibraryLoads[globalName];
+    }
+    let dataList = readStorageJSON('peData', []);
+    if (!Array.isArray(dataList)) dataList = [];
+    let currentType = readStorageText('peType', '');
+    let layoutItems = readStorageJSON('peLayoutItems', []);
+    if (!Array.isArray(layoutItems)) layoutItems = [];
     let selectedObjId = null;
     let selectedObjIds = [];
     let editModeObjId = null;
-    let groupCounter = parseInt(localStorage.getItem('peGroupCounter')) || 1;
+    let groupCounter = parseInt(readStorageText('peGroupCounter', '1'),10) || 1;
 
     const AUTO_START_X = 15, AUTO_START_Y = 15, AUTO_SIZE = 60;
-    const AUTO_GAP_Y = 70, AUTO_MAX_ROWS_PER_COL = 8, AUTO_GAP_X = 75;
+    const AUTO_GAP_Y = 70, AUTO_MAX_ROWS_PER_COL = 1, AUTO_GAP_X = 75;
 
     let historyStack = [], historyIndex = -1;
     const HISTORY_LIMIT = 30;
     let isRestoringHistory = false;
 
-    let snapEnabled = localStorage.getItem('peSnapEnabled') !== 'false';
+    let snapEnabled = readStorageText('peSnapEnabled', 'true') !== 'false';
     const SNAP_GRID = 20, SNAP_TOLERANCE = 5;
     let clipboard = [];
     let spawnOffsetCounter = 0;
 
     function saveToStorage() {
-      localStorage.setItem('peData', JSON.stringify(dataList));
-      localStorage.setItem('peType', currentType);
-      localStorage.setItem('peLayoutItems', JSON.stringify(layoutItems));
-      localStorage.setItem('peGroupCounter', groupCounter);
+      try {
+        localStorage.setItem('peData', JSON.stringify(dataList));
+        localStorage.setItem('peType', currentType);
+        localStorage.setItem('peLayoutItems', JSON.stringify(layoutItems));
+        localStorage.setItem('peGroupCounter', groupCounter);
+      } catch (error) {
+        console.error('Gagal menyimpan data PE:', error);
+        aiBicara('Penyimpanan browser penuh atau tidak tersedia. Export data sebagai cadangan.');
+      }
     }
 
     function toggleSnap() {
       snapEnabled = !snapEnabled;
-      localStorage.setItem('peSnapEnabled', snapEnabled);
+      writeStorageText('peSnapEnabled', String(snapEnabled));
       const btn = document.getElementById('btnSnapToggle');
       const lbl = document.getElementById('snapLabel');
       if (btn) btn.classList.toggle('snap-active', snapEnabled);
@@ -907,24 +1054,86 @@
     })();
 
     // SPAWN
-    function spawnObject(type) {
+    function spawnObject(type, dropX, dropY) {
       if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum menambah object.'); return; }
       const id = type + '-' + Date.now() + '-' + Math.floor(Math.random()*1000);
-      const baseX = 150 + (spawnOffsetCounter * 25) % 400;
-      const baseY = 100 + (spawnOffsetCounter * 25) % 250;
-      spawnOffsetCounter++;
       const defaults = {
-        meja: { w: 80, h: 50 }, chute: { w: 60, h: 80 }, palet: { w: 70, h: 60 },
+        meja: { w: 80, h: 50 }, chute: { w: 60, h: 80 }, palet: { w: 70, h: 60 }, palet_barang: { w: 82, h: 68 },
         conveyor: { w: 400, h: 45 }, roller: { w: 260, h: 42 }, panah: { w: 80, h: 40 },
         strapping: { w: 100, h: 80 }, laser: { w: 100, h: 80 }, txt: { w: 150, h: 60 }
       };
       const def = defaults[type] || { w: 60, h: 60 };
-      const item = { id, type, x: snapValue(baseX), y: snapValue(baseY), width: def.w, height: def.h, rotation: 0 };
+      // Semua object baru ditempatkan berurutan pada satu baris horizontal.
+      const rightMost = layoutItems.reduce((right, existing) => Math.max(right, (Number(existing.x) || 0) + (Number(existing.width) || 60)), 15);
+      const hasDropPosition = Number.isFinite(Number(dropX)) && Number.isFinite(Number(dropY));
+      const baseX = hasDropPosition ? Math.max(0, Number(dropX)) : (layoutItems.length ? rightMost + 30 : 15);
+      const baseY = hasDropPosition ? Math.max(0, Number(dropY)) : 15;
+      spawnOffsetCounter++;
+      const item = { id, type, x: snapValue(baseX), y: snapValue(baseY), width: def.w, height: def.h, rotation: 0, inSpawnTray: true };
+      if (type === 'palet_barang') { item.stock = 100; item.sourceClock = 0; }
       if (type === 'conveyor') { item.speed = 0.5; item.animating = true; }
       if (type === 'roller') { item.speed = 0.5; item.animating = false; }
       if (type === 'txt') { item.text = 'Catatan baru...'; item.fontSize = 14; item.fontColor = '#78350f'; item.bgColor = '#fef3c7'; item.fontFamily = 'Arial'; }
       layoutItems.push(item);
       saveToStorage(); renderLayout(); pushHistory();
+    }
+
+    // Object hasil spawn masuk ke tray atas; drag dari tray ke canvas untuk menempatkannya.
+    (function initSpawnDockDragDrop() {
+      const dock = document.getElementById('layoutSpawnDock');
+      const canvas = document.getElementById('layoutCanvas');
+      const wrapper = document.getElementById('layoutContentWrapper');
+      if (!dock || !canvas || !wrapper) return;
+      dock.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('[data-tray-id]');
+        if (!card) return;
+        e.dataTransfer.setData('application/x-pe-layout-item', card.dataset.trayId);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      canvas.addEventListener('dragover', (e) => {
+        if (e.dataTransfer.types.includes('application/x-pe-layout-item')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+      });
+      canvas.addEventListener('drop', (e) => {
+        const id = e.dataTransfer.getData('application/x-pe-layout-item');
+        if (!id) return;
+        const item = layoutItems.find(i => String(i.id) === String(id));
+        if (!item) return;
+        e.preventDefault();
+        const rect = wrapper.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
+        const scaleX = wrapper.offsetWidth ? wrapper.getBoundingClientRect().width / wrapper.offsetWidth : 1;
+        const scaleY = wrapper.offsetHeight ? wrapper.getBoundingClientRect().height / wrapper.offsetHeight : 1;
+        const x = (e.clientX - rect.left) / (scaleX || 1);
+        const y = (e.clientY - rect.top) / (scaleY || 1);
+        item.inSpawnTray = false;
+        if (String(id).startsWith('auto-')) { item.customX = snapValue(Math.max(0,x)); item.customY = snapValue(Math.max(0,y)); }
+        else { item.x = snapValue(Math.max(0,x)); item.y = snapValue(Math.max(0,y)); }
+        saveToStorage(); renderLayout(); pushHistory();
+      });
+    })();
+
+    function renderSpawnTray(items) {
+      const peopleHost = document.getElementById('layoutPeopleSpawnItems');
+      const equipmentHost = document.getElementById('layoutEquipmentSpawnItems');
+      if (!peopleHost || !equipmentHost) return;
+      const icons = { op:'👤', qc:'🔍', meja:'🪑', chute:'📥', palet:'🧱', palet_barang:'📦', conveyor:'➡️', roller:'⚙️', panah:'🏹', strapping:'🔧', laser:'🔦', txt:'📝' };
+      const people = items.filter(item => item.type === 'op' || item.type === 'qc');
+      const equipment = items.filter(item => item.type !== 'op' && item.type !== 'qc');
+      const fillHost = (host, list, emptyText) => {
+        host.innerHTML = '';
+        const row = host.closest('.layout-spawn-row');
+        if (row) row.classList.toggle('is-empty', !list.length);
+        if (!list.length) { host.innerHTML = `<span class="spawn-empty-label">${emptyText}</span>`; return; }
+        list.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'spawn-tray-item'; card.draggable = true; card.dataset.trayId = item.id;
+          const icon = document.createElement('span'); icon.className = 'tray-icon'; icon.textContent = icons[item.type] || '📦';
+          const label = document.createElement('span'); label.textContent = item.station || item.type.toUpperCase();
+          card.append(icon,label); host.appendChild(card);
+        });
+      };
+      fillHost(peopleHost, people, 'Belum ada OP/QC yang menunggu dipindahkan.');
+      fillHost(equipmentHost, equipment, 'Belum ada perlengkapan yang menunggu dipindahkan.');
     }
 
     function applyConveyorState(item) {
@@ -944,16 +1153,89 @@
       }
     }
 
+    // Daftar referensi Station dan Job Title dari PE Table.
+    let layoutStationPanelHidden = false;
+    function toggleLayoutStationPanel() {
+      layoutStationPanelHidden = !layoutStationPanelHidden;
+      const panel = document.getElementById('layoutStationPanel');
+      const btn = document.getElementById('layoutStationToggle');
+      if (!panel || !btn) return;
+      panel.classList.toggle('collapsed', layoutStationPanelHidden);
+      btn.textContent = layoutStationPanelHidden ? '←' : '→';
+      btn.title = layoutStationPanelHidden ? 'Tampilkan daftar Station' : 'Sembunyikan daftar Station';
+      syncLayoutStationPanelPosition();
+      panel.addEventListener('transitionend', syncLayoutStationPanelPosition, { once: true });
+    }
+    // Panel overlay dibatasi di dalam area Layout; koordinat berasal dari rect canvas,
+    // bukan scrollTop, sehingga stabil saat halaman/canvas digeser vertikal atau horizontal.
+    let stationPanelSyncFrame = 0;
+    function syncLayoutStationPanelPosition() {
+      if (stationPanelSyncFrame) return;
+      stationPanelSyncFrame = requestAnimationFrame(() => {
+        stationPanelSyncFrame = 0;
+        const panel = document.getElementById('layoutStationPanel');
+        const dock = document.getElementById('layoutSpawnDock');
+        const canvas = document.getElementById('layoutCanvas');
+        if (!panel || !dock || !canvas) return;
+        const dockRect = dock.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
+        const gap = 8;
+        const visible = canvasRect.width > 40 && canvasRect.right > 0 && canvasRect.left < window.innerWidth &&
+          canvasRect.bottom > 0 && canvasRect.top < window.innerHeight &&
+          dockRect.bottom > canvasRect.top && dockRect.top < canvasRect.bottom;
+        if (!visible) { panel.style.visibility = 'hidden'; return; }
+        const desiredTop = Math.max(canvasRect.top + gap, dockRect.bottom + 6);
+        const top = Math.min(desiredTop, canvasRect.bottom - 44);
+        const availableHeight = Math.max(40, Math.min(window.innerHeight - top - gap, canvasRect.bottom - top - gap));
+        panel.style.top = top + 'px';
+        panel.style.maxHeight = availableHeight + 'px';
+        panel.style.maxWidth = Math.max(36, canvasRect.width - gap * 2) + 'px';
+        const panelWidth = Math.min(panel.offsetWidth || 258, Math.max(36, canvasRect.width - gap * 2));
+        panel.style.left = Math.max(canvasRect.left + gap, canvasRect.right - panelWidth - gap) + 'px';
+        panel.style.visibility = 'visible';
+      });
+    }
+    function renderLayoutStationPanel() {
+      const list = document.getElementById('layoutStationList');
+      syncLayoutStationPanelPosition();
+      if (!list) return;
+      if (!dataList.length) {
+        list.innerHTML = '<div class="layout-station-empty">Belum ada data station.</div>';
+        return;
+      }
+      list.innerHTML = dataList.map((item, index) => {
+        const station = item.station || index + 1;
+        const job = String(item.task || '').trim() || '(Job Title belum diisi)';
+        return `<div class="layout-station-row"><span class="layout-station-number">Station ${station}</span><span class="layout-station-job"></span></div>`;
+      }).join('');
+      list.querySelectorAll('.layout-station-job').forEach((el, index) => {
+        el.textContent = String(dataList[index]?.task || '').trim() || '(Job Title belum diisi)';
+      });
+    }
+
     // RENDER LAYOUT
     function renderLayout() {
       const wrapper = document.getElementById('layoutContentWrapper');
       if (!wrapper) return;
+      renderLayoutStationPanel();
       wrapper.querySelectorAll('.layout-object').forEach(el => el.remove());
 
       layoutItems = layoutItems.filter(item => {
         if (!String(item.id).startsWith('auto-')) return true;
         const idx = parseInt(String(item.id).replace('auto-', ''));
         return !isNaN(idx) && idx < dataList.length;
+      });
+
+      // Nomor dipisah per jenis spawn: Palet Barang 1,2... dan Palet Hasil 1,2...
+      // Saat Palet Hasil berubah menjadi Palet Barang, ia mendapat nomor urut Palet Barang berikutnya.
+      ['palet_barang','palet'].forEach(kind => {
+        let next = layoutItems.filter(x => x.type === kind && x.palletNumberType === kind)
+          .reduce((m,x) => Math.max(m, Number(x.palletNumber)||0), 0) + 1;
+        layoutItems.filter(x => x.type === kind).forEach(x => {
+          if (x.palletNumberType !== kind || !Number.isInteger(Number(x.palletNumber)) || Number(x.palletNumber)<1) {
+            x.palletNumber = next++; x.palletNumberType = kind;
+          }
+        });
       });
 
       const autoObjects = [];
@@ -971,17 +1253,29 @@
         const col = Math.floor(index / AUTO_MAX_ROWS_PER_COL);
         const row = index % AUTO_MAX_ROWS_PER_COL;
         if (saved.customX === undefined || saved.customY === undefined) {
+          saved.inSpawnTray = true;
           saved.x = AUTO_START_X + col * AUTO_GAP_X;
           saved.y = AUTO_START_Y + row * AUTO_GAP_Y;
-        } else { saved.x = saved.customX; saved.y = saved.customY; }
+        } else { saved.inSpawnTray = false; saved.x = saved.customX; saved.y = saved.customY; }
         saved.station = dataItem.station;
-        saved.maxTime = dataItem.biggest;
+        saved.maxTime = dataItem.cycleTime || dataItem.avg || dataItem.biggest;
         saved.type = dataItem.stationType === 'QC' ? 'qc' : 'op';
         autoObjects.push(saved);
       });
 
-      layoutItems.forEach(item => { if (!String(item.id).startsWith('auto-')) createObjectElement(wrapper, item); });
-      autoObjects.forEach(item => createObjectElement(wrapper, item));
+      const trayItems = layoutItems.filter(item => item.inSpawnTray);
+      renderSpawnTray(trayItems);
+      layoutItems.forEach(item => { if (!String(item.id).startsWith('auto-') && !item.inSpawnTray) createObjectElement(wrapper, item); });
+      autoObjects.forEach(item => { if (!item.inSpawnTray) createObjectElement(wrapper, item); });
+
+      // Lebar area mengikuti object terjauh; canvas menyediakan scroll ke samping.
+      const canvas = document.getElementById('layoutCanvas');
+      const maxRight = layoutItems.reduce((right, item) => Math.max(right, (Number(item.x) || 0) + (Number(item.width) || 60)), 0);
+      const maxBottom = layoutItems.reduce((bottom, item) => Math.max(bottom, (Number(item.y) || 0) + (Number(item.height) || 60)), 0);
+      wrapper.style.width = Math.max(canvas ? canvas.clientWidth : 0, maxRight + 40) + 'px';
+      wrapper.style.minWidth = wrapper.style.width;
+      wrapper.style.height = Math.max(canvas ? canvas.clientHeight : 0, maxBottom + 40) + 'px';
+      wrapper.style.minHeight = wrapper.style.height;
 
       const hint = document.getElementById('emptyHint');
       if (hint) hint.style.display = (layoutItems.length > 0 || dataList.length > 0) ? 'none' : 'block';
@@ -1012,6 +1306,7 @@
       }
 
       let innerHTML = '<div class="obj-inner">';
+      if (item.type === 'palet' || item.type === 'palet_barang') innerHTML += `<div class="pallet-number-badge">${item.type==='palet_barang'?'PALET BARANG':'PALET HASIL'} ${Number(item.palletNumber)||'?'}</div>`;
       if (item.type === 'conveyor') {
         if (item.animating !== false) {
           el.classList.add('animating');
@@ -1030,7 +1325,7 @@
         const innerStyle = `font-size:${fs}px;color:${fc};font-family:'${ff}',Arial,sans-serif;`;
         innerHTML += `<div class="txt-content" style="${innerStyle}">${escapeHtml(item.text || '')}</div>`;
       } else {
-        const labelMap = { meja: 'MEJA', chute: 'CHUTE', palet: 'PALET', op: 'OP', qc: 'QC', panah: 'ARAH', strapping: 'STRAPPING', laser: 'LASER' };
+        const labelMap = { meja: 'MEJA', chute: 'CHUTE', palet: 'PALET HASIL', palet_barang: 'PALET BARANG', op: 'OP', qc: 'QC', panah: 'ARAH', strapping: 'STRAPPING', laser: 'LASER' };
         let label = labelMap[item.type] || item.type.toUpperCase();
         let sub = '';
         if (item.type === 'op' || item.type === 'qc') {
@@ -1039,6 +1334,7 @@
         }
         innerHTML += ITEM_ICONS[item.type] || '';
         innerHTML += `<div class="obj-label">${label}</div>`;
+        if (item.type === 'palet_barang') innerHTML += `<div class="obj-sub">STOK: ${Math.max(0, Number(item.stock ?? 100))} PCS</div>`;
         if (sub) innerHTML += `<div class="obj-sub">${sub}</div>`;
       }
       innerHTML += '</div>';
@@ -1171,6 +1467,9 @@
     // DRAG
     let dragActive = null, dragOffsetX = 0, dragOffsetY = 0;
     let dragStartX0 = 0, dragStartY0 = 0;
+    // Titik pointer dalam koordinat lokal canvas saat drag dimulai.
+    // Berbeda dari clientX/clientY, koordinat ini ikut memperhitungkan scroll halaman dan canvas.
+    let dragStartLocalX = 0, dragStartLocalY = 0;
     // Simpan koordinat asli object saat drag dimulai agar rotasi tidak menggeser titik acuan.
     let dragOriginX = 0, dragOriginY = 0;
     let isDragJustHappened = false, _dragJustResetTimer = null;
@@ -1204,16 +1503,21 @@
       }
       selectedObjId = id;
       dragActive = el; isDragJustHappened = false;
-      // Gunakan posisi CSS asli (unrotated), bukan bounding box hasil transform/rotasi.
-      dragOriginX = Number.isFinite(Number(item.x)) ? Number(item.x) : (parseFloat(el.style.left) || 0);
-      dragOriginY = Number.isFinite(Number(item.y)) ? Number(item.y) : (parseFloat(el.style.top) || 0);
+      // Gunakan posisi yang benar-benar sedang tampil di layar.
+      // OP/QC otomatis menyimpan posisi pindahan pada customX/customY,
+      // sedangkan item.x/item.y tetap berisi posisi awal. Membaca item.x
+      // saat drag kedua menyebabkan object melompat kembali ke posisi lama.
+      dragOriginX = Number.isFinite(parseFloat(el.style.left)) ? parseFloat(el.style.left) : (Number(item.customX) || Number(item.x) || 0);
+      dragOriginY = Number.isFinite(parseFloat(el.style.top)) ? parseFloat(el.style.top) : (Number(item.customY) || Number(item.y) || 0);
       dragStartX0 = e.clientX; dragStartY0 = e.clientY;
+      const startPoint = getLayoutPointerPosition(e.clientX, e.clientY);
+      dragStartLocalX = startPoint.x; dragStartLocalY = startPoint.y;
       multiDragGroup = [];
       const idsToDrag = selectedObjIds.includes(id) ? selectedObjIds : [id];
       idsToDrag.forEach(oid => {
         const it = layoutItems.find(i => String(i.id) === String(oid));
         if (it && !it.locked && !it.groupLocked && String(oid) !== String(id)) {
-          multiDragGroup.push({ id: oid, startX: it.x || 0, startY: it.y || 0 });
+          { const otherEl=document.querySelector(`.layout-object[data-id="${oid}"]`); multiDragGroup.push({ id: oid, startX: otherEl && Number.isFinite(parseFloat(otherEl.style.left)) ? parseFloat(otherEl.style.left) : (Number(it.customX)||Number(it.x)||0), startY: otherEl && Number.isFinite(parseFloat(otherEl.style.top)) ? parseFloat(otherEl.style.top) : (Number(it.customY)||Number(it.y)||0) }); }
         }
       });
       document.addEventListener('mousemove', onDragMouse);
@@ -1234,10 +1538,13 @@
       if (isDouble) { _lastMouseDownId = null; _lastMouseDownTime = 0; enterEditMode(id); markDragJustHappened(); return; }
       const touch = e.touches[0];
       dragActive = el; isDragJustHappened = false;
-      // Titik acuan sama untuk mouse dan touch, termasuk object yang diputar.
-      dragOriginX = Number.isFinite(Number(item.x)) ? Number(item.x) : (parseFloat(el.style.left) || 0);
-      dragOriginY = Number.isFinite(Number(item.y)) ? Number(item.y) : (parseFloat(el.style.top) || 0);
+      // Touch memakai posisi visual aktual, sama seperti drag mouse.
+      // Ini penting untuk OP/QC otomatis yang posisi pindahnya ada di customX/customY.
+      dragOriginX = Number.isFinite(parseFloat(el.style.left)) ? parseFloat(el.style.left) : (Number(item.customX) || Number(item.x) || 0);
+      dragOriginY = Number.isFinite(parseFloat(el.style.top)) ? parseFloat(el.style.top) : (Number(item.customY) || Number(item.y) || 0);
       dragStartX0 = touch.clientX; dragStartY0 = touch.clientY;
+      const startPoint = getLayoutPointerPosition(touch.clientX, touch.clientY);
+      dragStartLocalX = startPoint.x; dragStartLocalY = startPoint.y;
       if (!(selectedObjIds.length > 1 && selectedObjIds.includes(id))) {
         if (!selectedObjIds.includes(id)) { selectedObjIds = [id]; updateSelectionVisuals(); }
       }
@@ -1247,7 +1554,7 @@
       idsToDrag.forEach(oid => {
         const it = layoutItems.find(i => String(i.id) === String(oid));
         if (it && !it.locked && !it.groupLocked && String(oid) !== String(id)) {
-          multiDragGroup.push({ id: oid, startX: it.x || 0, startY: it.y || 0 });
+          { const otherEl=document.querySelector(`.layout-object[data-id="${oid}"]`); multiDragGroup.push({ id: oid, startX: otherEl && Number.isFinite(parseFloat(otherEl.style.left)) ? parseFloat(otherEl.style.left) : (Number(it.customX)||Number(it.x)||0), startY: otherEl && Number.isFinite(parseFloat(otherEl.style.top)) ? parseFloat(otherEl.style.top) : (Number(it.customY)||Number(it.y)||0) }); }
         }
       });
       document.addEventListener('touchmove', onDragTouch, { passive: false });
@@ -1267,21 +1574,33 @@
       const dx = Math.abs(t.clientX - dragStartX0), dy = Math.abs(t.clientY - dragStartY0);
       if (dx > 6 || dy > 6) { markDragJustHappened(); clearTapTimer(); moveDraggedObject(t.clientX, t.clientY); e.preventDefault(); }
     }
+    function getLayoutPointerPosition(clientX, clientY) {
+      const wrapper = document.getElementById('layoutContentWrapper');
+      if (!wrapper) return { x: clientX, y: clientY };
+      const rect = wrapper.getBoundingClientRect();
+      const scaleX = rect.width / Math.max(1, wrapper.offsetWidth) || 1;
+      const scaleY = rect.height / Math.max(1, wrapper.offsetHeight) || 1;
+      // getBoundingClientRect() bergerak mengikuti scroll halaman dan scroll canvas.
+      // Dengan mengubah pointer ke koordinat lokal wrapper pada SETIAP event,
+      // posisi drag tetap benar dalam mode normal maupun fullscreen.
+      return { x: (clientX - rect.left) / scaleX, y: (clientY - rect.top) / scaleY };
+    }
     function moveDraggedObject(clientX, clientY) {
       if (!dragActive) return;
-      const wrapper = document.getElementById('layoutContentWrapper');
-      if (!wrapper) return;
-      // Pindahkan berdasarkan delta pointer. Cara ini stabil untuk object yang diputar,
-      // saat canvas di-scroll, dan ketika beberapa object dipindahkan bersama.
-      let newX = dragOriginX + (clientX - dragStartX0);
-      let newY = dragOriginY + (clientY - dragStartY0);
+      const pointer = getLayoutPointerPosition(clientX, clientY);
+      // Delta lokal otomatis mengompensasi scroll halaman/canvas yang terjadi
+      // setelah pointer mulai menahan object.
+      let newX = dragOriginX + (pointer.x - dragStartLocalX);
+      let newY = dragOriginY + (pointer.y - dragStartLocalY);
       newX = Math.max(0, newX); newY = Math.max(0, newY);
       const snappedX = snapValue(newX), snappedY = snapValue(newY);
       dragActive.style.left = snappedX + 'px';
       dragActive.style.top = snappedY + 'px';
       const mainItem = layoutItems.find(i => String(i.id) === String(dragActive.dataset.id));
       if (mainItem) {
-        const delta = { x: snappedX - (mainItem.x || 0), y: snappedY - (mainItem.y || 0) };
+        // Delta dihitung dari posisi visual saat drag dimulai, bukan item.x
+        // yang bisa berbeda untuk object otomatis (customX/customY).
+        const delta = { x: snappedX - dragOriginX, y: snappedY - dragOriginY };
         multiDragGroup.forEach(g => {
           const it = layoutItems.find(i => String(i.id) === String(g.id));
           const el = document.querySelector(`.layout-object[data-id="${g.id}"]`);
@@ -1520,17 +1839,35 @@
     const popActions = document.getElementById('popActions');
     let popupOpenForId = null;
 
+    function getNearbyLayoutObjects(station, radius=300) {
+      const c={x:(Number(station.x)||0)+(Number(station.width)||60)/2,y:(Number(station.y)||0)+(Number(station.height)||60)/2};
+      return layoutItems.filter(x=>String(x.id)!==String(station.id) && !x.inSpawnTray)
+        .map(x=>{const q={x:(Number(x.x)||0)+(Number(x.width)||60)/2,y:(Number(x.y)||0)+(Number(x.height)||60)/2};return {...x,_nearDistance:Math.round(Math.hypot(c.x-q.x,c.y-q.y))};})
+        .filter(x=>x._nearDistance<=radius)
+        .sort((a,b)=>a._nearDistance-b._nearDistance);
+    }
+    function nearbyObjectLabel(x) {
+      const names={palet_barang:'Palet Barang',palet:'Palet Hasil',conveyor:'Conveyor',roller:'Roller',meja:'Meja',chute:'Chute',laser:'Laser',strapping:'Strapping',op:'OP',qc:'QC'};
+      const no=(x.type==='palet'||x.type==='palet_barang')?` ${Number(x.palletNumber)||'?'} `:'';
+      return `${names[x.type]||x.type}${no}(${x._nearDistance} px)`;
+    }
+
     function openSettingPopup(id) {
       const item = layoutItems.find(i => String(i.id) === String(id));
       if (!item) return;
       popupOpenForId = id;
-      const typeNames = { meja:'Meja', chute:'Chute', palet:'Palet', conveyor:'Conveyor', roller:'Roller', op:'Operator', qc:'Quality Control', panah:'Panah', strapping:'Mesin Strapping', laser:'Mesin Laser Marking', txt:'TXT Note' };
+      const typeNames = { meja:'Meja', chute:'Chute', palet:'Palet Hasil', palet_barang:'Palet Barang', conveyor:'Conveyor', roller:'Roller', op:'Operator', qc:'Quality Control', panah:'Panah', strapping:'Mesin Strapping', laser:'Mesin Laser Marking', txt:'TXT Note' };
       popTitle.textContent = '⚙ ' + (typeNames[item.type] || item.type);
       let bodyHTML = '', actionsHTML = '';
 
       if (item.locked || item.groupLocked) {
         bodyHTML = `<div class="pop-status-indicator pop-status-locked">🔒 OBJECT TERKUNCI</div><div class="pop-info">Buka kunci untuk mengedit</div>`;
         actionsHTML = `<button class="pop-btn-unlock" onclick="popUnlock()">🔓 Buka Kunci</button><button class="pop-btn-close" onclick="closeSettingPopup()">Tutup</button>`;
+      } else if (item.type === 'palet_barang') {
+        bodyHTML = `<div class="pop-status-indicator pop-status-on">📦 PALET ${Number(item.palletNumber)||'?'} — SUMBER BAHAN PRODUKSI</div>
+          <div class="pop-row"><label>Stok awal / sisa barang</label><input type="number" id="popPalletStock" min="0" step="1" value="${Math.max(0, Number(item.stock ?? 100))}"></div>
+          <div class="pop-info">OP/QC terdekat akan mengambil barang dari palet ini. Setiap pengambilan mengurangi stok 1 pcs.</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popSavePalletStock()">💾 Simpan Stok</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
       } else if (item.type === 'conveyor') {
         const isOn = item.animating !== false;
         bodyHTML = `<div class="pop-status-indicator ${isOn ? 'pop-status-on' : 'pop-status-off'}" id="popStatusBadge">${isOn ? '● CONVEYOR AKTIF' : '■ CONVEYOR MATI'}</div>
@@ -1544,10 +1881,28 @@
           <div class="pop-info">Roller tidak bergerak otomatis. Produk hanya bergerak saat didorong OP menuju proses berikutnya.</div>`;
         actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button><button class="pop-btn-delete" onclick="popDelete()">🗑 Hapus</button>`;
       } else if (item.type === 'op' || item.type === 'qc') {
-        bodyHTML = `<div class="pop-info">Station: ${item.station || '-'}</div>
-          <div class="pop-info">Max Time: ${item.maxTime ? parseFloat(item.maxTime).toFixed(2) : '-'}s</div>
-          <div class="pop-info">Drag untuk pindah posisi</div>`;
-        actionsHTML = `<button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>`;
+        const nearby=getNearbyLayoutObjects(item,300);
+        const nearbyPallets=nearby.filter(x=>x.type==='palet_barang'||x.type==='palet');
+        const nearbyOutputs=nearby.filter(x=>x.type==='palet');
+        const nearbyBelts=nearby.filter(x=>x.type==='conveyor'||x.type==='roller');
+        const includeSelected=(arr,id)=>{if(id&&!arr.some(x=>String(x.id)===String(id))){const found=layoutItems.find(x=>String(x.id)===String(id));if(found)arr.push({...found,_nearDistance:999});}return arr;};
+        const sourceList=includeSelected(nearbyPallets,item.sourcePalletId);
+        const outputList=includeSelected(nearbyOutputs,item.outputPalletId);
+        const selectedBelt=item.sourceConveyorId||'';
+        const beltList=includeSelected(nearbyBelts,selectedBelt);
+        const optValue=x=>String(x && typeof x==='object' ? x.id : x).replace(/&/g,'&amp;').replace(/\"/g,'&quot;');
+        const sourceOptions = sourceList.map(x=>`<option value="${optValue(x)}" ${String(item.sourcePalletId||'')===String(x.id)?'selected':''}>${x.type==='palet_barang'?'📦 PALET BARANG':'🧱 PALET HASIL (sumber berikutnya)'} ${Number(x.palletNumber)||'?'} (${x._nearDistance} px)</option>`).join('');
+        const beltOptions = beltList.map((x,i)=>`<option value="BELT::${optValue(x.id)}" ${String(selectedBelt)===String(x.id)?'selected':''}>🔄 ${x.type==='roller'?'ROLLER':'CONVEYOR'} ${Number(x.conveyorNumber||x.rollerNumber||x.id.replace(/\D/g,''))||i+1} (${x._nearDistance} px)</option>`).join('');
+        const outputOptions = outputList.map(x=>`<option value="${optValue(x)}" ${String(item.outputPalletId||'')===String(x.id)?'selected':''}>🧱 PALET HASIL ${Number(x.palletNumber)||'?'} (${x._nearDistance} px)</option>`).join('');
+        const nearbySummary=nearby.length?nearby.map(nearbyObjectLabel).join(' · '):'Tidak ada object terdeteksi dalam radius 300 px.';
+        bodyHTML = `<div class="pop-info">Station: ${item.station || item.id || '-'}</div>
+          <div class="pop-info"><b>Object di sekitar OP/QC (radius 300 px)</b><br>${nearbySummary}</div>
+          <div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Palet sumber yang diambil OP/QC ini</label><select id="popSourcePallet" onchange="popSourceChanged()"><option value="">-- Pilih palet / conveyor sumber --</option>${sourceOptions}${beltOptions}</select></div>
+          <div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Metode kerja</label><select id="popFlowMode"><option value="conveyor" ${(item.sourceFlowMode||'conveyor')==='conveyor'?'selected':''}>📦 Ambil dari palet barang → proses → jalankan di conveyor</option><option value="pallet" ${item.sourceFlowMode==='pallet'?'selected':''}>📦 Ambil dari palet barang → proses → taruh di palet hasil</option><option value="conveyor_to_pallet" ${item.sourceFlowMode==='conveyor_to_pallet'?'selected':''}>➡️ Ambil barang dari conveyor → proses → taruh di palet hasil</option><option value="conveyor_to_conveyor" ${item.sourceFlowMode==='conveyor_to_conveyor'?'selected':''}>🔄 Ambil barang dari conveyor → proses → letakkan kembali di conveyor</option></select></div>
+          <div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Palet tujuan hasil (untuk metode yang berakhir di palet)</label><select id="popOutputPallet"><option value="">-- Pilih palet hasil --</option>${outputOptions}</select></div>
+          <div class="pop-info">OP/QC hanya mengambil dari sumber yang dipilih. Jika memilih Conveyor/Roller sebagai sumber, metode kerja otomatis menjadi Conveyor → Proses → Conveyor. Kamu bisa menggantinya menjadi Conveyor → Proses → Palet Hasil. Conveyor/roller terdeteksi: ${nearbyBelts.length}. Pengambilan pertama dimulai langsung saat START, tanpa menunggu satu cycle time.</div>
+          <div class="pop-info">Max Time: ${item.maxTime ? parseFloat(item.maxTime).toFixed(2) : '-'}s</div>`;
+        actionsHTML = `<button class="pop-btn-rotate" onclick="popSaveStationConfig()">💾 Simpan Pengaturan</button><button class="pop-btn-rotate" onclick="popRotate()">↻ Putar</button>`;
       } else if (item.type === 'txt') {
         bodyHTML = `<div class="pop-row" style="flex-direction:column;align-items:stretch;"><label>Teks Catatan</label>
           <textarea class="pop-textarea" id="popTxtText">${escapeHtml(item.text || '')}</textarea></div>
@@ -1640,6 +1995,50 @@
       item.rotation = ((item.rotation || 0) + 90) % 360;
       saveToStorage(); renderLayout(); openSettingPopup(item.id); pushHistory();
     }
+    function popSourceChanged() {
+      const source=document.getElementById('popSourcePallet')?.value||'';
+      const modeEl=document.getElementById('popFlowMode');
+      if(!modeEl)return;
+      const isBelt=source.startsWith('BELT::');
+      if(isBelt && !['conveyor_to_pallet','conveyor_to_conveyor'].includes(modeEl.value)) {
+        modeEl.value='conveyor_to_conveyor';
+      } else if(!isBelt && ['conveyor_to_pallet','conveyor_to_conveyor'].includes(modeEl.value)) {
+        modeEl.value='conveyor';
+      }
+    }
+
+    function popSaveStationConfig() {
+      const item=layoutItems.find(i=>String(i.id)===String(popupOpenForId));
+      if(!item)return;
+      const selectedSource=document.getElementById('popSourcePallet')?.value||'';
+      const mode=document.getElementById('popFlowMode')?.value||'conveyor';
+      const output=document.getElementById('popOutputPallet')?.value||'';
+      const isBeltSource=selectedSource.startsWith('BELT::');
+      const source=isBeltSource?selectedSource.slice(6):selectedSource;
+      if(source&&!isBeltSource){
+        const other=layoutItems.find(x=>(x.type==='op'||x.type==='qc')&&String(x.id)!==String(item.id)&&String(x.sourcePalletId||'')===String(source));
+        if(other){alert('Palet sumber ini sudah ditetapkan ke OP/QC lain. Satu palet hanya boleh dimiliki satu OP/QC.');return;}
+      }
+      const conveyorMode=isBeltSource;
+      let finalMode=mode;
+      if(conveyorMode && !['conveyor_to_pallet','conveyor_to_conveyor'].includes(finalMode)) finalMode='conveyor_to_conveyor';
+      if(!conveyorMode && ['conveyor_to_pallet','conveyor_to_conveyor'].includes(finalMode)) finalMode='conveyor';
+      if((finalMode==='pallet'||finalMode==='conveyor_to_pallet')&&!output){alert('Pilih Palet Hasil untuk metode kerja yang berakhir di palet.');return;}
+      if(conveyorMode&&!layoutItems.some(x=>String(x.id)===String(source)&&(x.type==='conveyor'||x.type==='roller'))){alert('Conveyor/Roller yang dipilih sudah tidak tersedia. Pilih ulang sumber conveyor.');return;}
+      if(!conveyorMode&&(!source||!layoutItems.some(x=>String(x.id)===String(source)&&(x.type==='palet_barang'||x.type==='palet')))){alert('Pilih Palet Barang atau Palet Hasil yang akan menjadi sumber untuk metode kerja dari palet. Palet Hasil boleh dipilih sejak kosong; OP/QC akan menunggu sampai palet tersebut terisi.');return;}
+      item.sourcePalletId=conveyorMode?null:(source||null);item.sourceConveyorId=conveyorMode?source:null;item.sourceFlowMode=finalMode;item.outputPalletId=output||null;
+      saveToStorage();pushHistory();closeSettingPopup();
+      aiBicara('Pengaturan OP/QC berhasil disimpan.');
+    }
+
+    function popSavePalletStock() {
+      const item = layoutItems.find(i => String(i.id) === String(popupOpenForId));
+      const input = document.getElementById('popPalletStock');
+      if (!item || !input) return;
+      item.stock = Math.max(0, Math.floor(Number(input.value) || 0));
+      saveToStorage(); renderLayout(); closeSettingPopup();
+    }
+
     function popDelete() {
       if (!popupOpenForId) return;
       if (String(popupOpenForId).startsWith('auto-')) { aiBicara('Objek OP/QC hapus dari tabel.'); return; }
@@ -1687,31 +2086,48 @@
       const wrapper = document.getElementById('layoutContentWrapper');
       const box = document.getElementById('selectionBox');
       let isSelecting = false, startX = 0, startY = 0;
-      canvas.addEventListener('mousedown', (e) => {
-        if (e.target !== canvas && e.target !== wrapper) return;
+
+      // selectionBox berada di dalam wrapper (konten yang ikut bergeser saat
+      // canvas di-scroll). Karena itu gunakan koordinat lokal wrapper dari
+      // clientX/clientY; jangan tambahkan scrollLeft/scrollTop lagi.
+      function getWrapperPoint(clientX, clientY) {
         const rect = wrapper.getBoundingClientRect();
-        startX = e.clientX - rect.left + canvas.scrollLeft;
-        startY = e.clientY - rect.top + canvas.scrollTop;
+        const scaleX = rect.width / Math.max(1, wrapper.offsetWidth) || 1;
+        const scaleY = rect.height / Math.max(1, wrapper.offsetHeight) || 1;
+        return {
+          x: (clientX - rect.left) / scaleX,
+          y: (clientY - rect.top) / scaleY
+        };
+      }
+
+      function updateSelectionBox(clientX, clientY) {
+        const point = getWrapperPoint(clientX, clientY);
+        const x = Math.min(startX, point.x), y = Math.min(startY, point.y);
+        const w = Math.abs(point.x - startX), h = Math.abs(point.y - startY);
+        box.style.left = x + 'px'; box.style.top = y + 'px';
+        box.style.width = w + 'px'; box.style.height = h + 'px';
+      }
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || (e.target !== canvas && e.target !== wrapper)) return;
+        const point = getWrapperPoint(e.clientX, e.clientY);
+        startX = point.x;
+        startY = point.y;
         isSelecting = true;
         box.style.display = 'block';
         box.style.left = startX + 'px'; box.style.top = startY + 'px';
         box.style.width = '0px'; box.style.height = '0px';
+        e.preventDefault();
       });
-      canvas.addEventListener('mousemove', (e) => {
+      document.addEventListener('mousemove', (e) => {
         if (!isSelecting) return;
-        const rect = wrapper.getBoundingClientRect();
-        const cx = e.clientX - rect.left + canvas.scrollLeft;
-        const cy = e.clientY - rect.top + canvas.scrollTop;
-        const x = Math.min(startX, cx), y = Math.min(startY, cy);
-        const w = Math.abs(cx - startX), h = Math.abs(cy - startY);
-        box.style.left = x + 'px'; box.style.top = y + 'px';
-        box.style.width = w + 'px'; box.style.height = h + 'px';
+        updateSelectionBox(e.clientX, e.clientY);
       });
-      canvas.addEventListener('mouseup', () => {
+      document.addEventListener('mouseup', () => {
         if (!isSelecting) return;
         isSelecting = false; box.style.display = 'none';
-        const bx = parseInt(box.style.left)||0, by = parseInt(box.style.top)||0;
-        const bw = parseInt(box.style.width)||0, bh = parseInt(box.style.height)||0;
+        const bx = parseFloat(box.style.left)||0, by = parseFloat(box.style.top)||0;
+        const bw = parseFloat(box.style.width)||0, bh = parseFloat(box.style.height)||0;
         if (bw < 5 && bh < 5) { if (selectedObjIds.length > 0) clearSelection(); return; }
         const newSel = [];
         layoutItems.forEach(it => {
@@ -1776,62 +2192,45 @@
       const cx = x + w/2, cy = y + h/2;
       return { left: cx - bw/2, top: cy - bh/2, right: cx + bw/2, bottom: cy + bh/2 };
     }
-    function downloadLayoutImage() {
+    async function downloadLayoutImage() {
       const wrapper = document.getElementById('layoutContentWrapper');
-      if (!wrapper) { alert('Layout belum siap'); return; }
+      if (!wrapper) { alert('Layout belum siap.'); return; }
+      if (typeof window.html2canvas !== 'function') {
+        try { await ensureExternalLibrary('html2canvas','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'); }
+        catch (error) { alert('Fitur JPEG belum dapat dimuat: '+error.message); return; }
+      }
       let minX = 0, minY = 0, maxX = 600, maxY = 400;
       layoutItems.forEach(item => {
         const bb = getRotatedBBox(item);
-        maxX = Math.max(maxX, bb.right + 100);
-        maxY = Math.max(maxY, bb.bottom + 100);
-        minX = Math.min(minX, bb.left);
-        minY = Math.min(minY, bb.top);
+        maxX = Math.max(maxX, bb.right + 100); maxY = Math.max(maxY, bb.bottom + 100);
+        minX = Math.min(minX, bb.left); minY = Math.min(minY, bb.top);
       });
-      const offsetX = minX < 0 ? -minX + 20 : 0;
-      const offsetY = minY < 0 ? -minY + 20 : 0;
+      const offsetX = minX < 0 ? -minX + 20 : 0, offsetY = minY < 0 ? -minY + 20 : 0;
       maxX += offsetX; maxY += offsetY;
       const clone = document.createElement('div');
-      clone.style.position = 'fixed';
-      clone.style.left = '0'; clone.style.top = '0';
-      clone.style.opacity = '0';
-      clone.style.pointerEvents = 'none';
-      clone.style.zIndex = '-1';
-      clone.style.width = maxX + 'px'; clone.style.height = maxY + 'px';
-      clone.style.background = '#f1f5f9';
-      clone.style.backgroundImage = 'linear-gradient(#e2e8f0 1px, transparent 1px),linear-gradient(90deg, #e2e8f0 1px, transparent 1px)';
-      clone.style.backgroundSize = '20px 20px';
-      clone.style.border = '3px solid #94a3b8'; clone.style.borderRadius = '12px'; clone.style.overflow = 'hidden';
+      clone.style.cssText = `position:fixed;left:0;top:0;opacity:1;visibility:visible;pointer-events:none;z-index:999999;width:${maxX}px;height:${maxY}px;background:#f1f5f9;background-image:linear-gradient(#e2e8f0 1px,transparent 1px),linear-gradient(90deg,#e2e8f0 1px,transparent 1px);background-size:20px 20px;border:3px solid #94a3b8;border-radius:12px;overflow:hidden;`;
       const inner = wrapper.cloneNode(true);
-      inner.style.position = 'relative'; inner.style.width = maxX + 'px'; inner.style.height = maxY + 'px';
-      inner.style.transform = 'none';
-      if (offsetX || offsetY) {
-        inner.style.paddingLeft = offsetX + 'px'; inner.style.paddingTop = offsetY + 'px'; inner.style.boxSizing = 'border-box';
-      }
+      inner.style.position = 'relative'; inner.style.width = maxX + 'px'; inner.style.height = maxY + 'px'; inner.style.transform = 'none';
+      if (offsetX || offsetY) { inner.style.paddingLeft = offsetX + 'px'; inner.style.paddingTop = offsetY + 'px'; inner.style.boxSizing = 'border-box'; }
       inner.querySelectorAll('.obj-conveyor').forEach(el => { el.style.animation = 'none'; el.style.backgroundPosition = '0 0'; });
-      inner.querySelectorAll('.resize-handle').forEach(el => el.remove());
-      inner.querySelectorAll('.edit-mode, .selected, .multi-selected').forEach(el => {
-        el.classList.remove('edit-mode'); el.classList.remove('selected'); el.classList.remove('multi-selected');
-      });
-      const eh = inner.querySelector('#emptyHint'); if (eh) eh.remove();
-      const sb = inner.querySelector('#selectionBox'); if (sb) sb.remove();
+      inner.querySelectorAll('.resize-handle,#emptyHint,#selectionBox,.sim-loading,.sim-product,.sim-idle-alert,.sim-station-badge,.sim-buffer-count,.sim-pallet-count,.sim-floor-tag').forEach(el => el.remove());
+      inner.querySelectorAll('.edit-mode,.selected,.multi-selected').forEach(el => el.classList.remove('edit-mode','selected','multi-selected'));
       clone.appendChild(inner);
       const title = document.createElement('div');
       title.textContent = (currentType || 'LAYOUT PRODUKSI') + ' — ' + new Date().toLocaleString('id-ID');
-      title.style.cssText = 'position:absolute;top:8px;left:12px;right:12px;font-size:14px;font-weight:900;color:#1e3a8a;text-align:center;background:rgba(255,255,255,0.9);padding:6px;border-radius:6px;border:1px solid #cbd5e1;z-index:100;';
-      clone.appendChild(title);
-      document.body.appendChild(clone);
-      html2canvas(clone, { backgroundColor:'#f1f5f9', scale:2, useCORS:true, logging:false, width:maxX, height:maxY }).then(canvas => {
-        const ctx = canvas.getContext('2d');
-        ctx.font = 'bold 20px Arial'; ctx.fillStyle = 'rgba(30,58,138,0.55)'; ctx.textAlign = 'right';
-        ctx.fillText('PE Time Analysis System', canvas.width - 20, canvas.height - 20);
-        const link = document.createElement('a');
-        const safeType = (currentType||'Layout').replace(/[^a-zA-Z0-9]/g,'_');
+      title.style.cssText = 'position:absolute;top:8px;left:12px;right:12px;font-size:14px;font-weight:900;color:#1e3a8a;text-align:center;background:rgba(255,255,255,.9);padding:6px;border-radius:6px;border:1px solid #cbd5e1;z-index:100;';
+      clone.appendChild(title); document.body.appendChild(clone);
+      try {
+        const canvas = await window.html2canvas(clone,{backgroundColor:'#f1f5f9',scale:2,useCORS:true,logging:false,width:maxX,height:maxY,windowWidth:Math.max(window.innerWidth,maxX),windowHeight:Math.max(window.innerHeight,maxY)});
+        const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',0.95));
+        if (!blob) throw new Error('Browser tidak berhasil membuat file JPEG.');
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        const safeType = (currentType || 'Layout').replace(/[^a-zA-Z0-9]/g,'_');
         const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
-        link.download = `Layout_${safeType}_${ts}.jpg`;
-        link.href = canvas.toDataURL('image/jpeg', 0.95);
-        link.click();
-        document.body.removeChild(clone);
-      }).catch(err => { console.error(err); document.body.removeChild(clone); alert('Gagal download. Coba lagi.'); });
+        link.href = url; link.download = `Layout_${safeType}_${ts}.jpg`; document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url),1500); aiBicara('Layout berhasil diekspor ke JPEG.');
+      } catch (error) { console.error('JPEG export error:',error); alert('Gagal membuat JPEG: ' + error.message); }
+      finally { clone.remove(); }
     }
 
     // FULLSCREEN — FIX: toolbar tetap terlihat
@@ -1865,92 +2264,90 @@
       setTimeout(() => renderLayout(), 100);
     }
 
-    // DATA PE
+    // DATA PE — satu baris = satu OP/QC; CT berdasarkan rata-rata X yang valid.
+    function getValidTimes(row) {
+      return ['s1','s2','s3','s4','s5'].map(k => Number(row[k])).filter(v => Number.isFinite(v) && v > 0);
+    }
+    function recalculateRow(row) {
+      const times = getValidTimes(row);
+      if (!times.length) return null;
+      const avg = times.reduce((a,b) => a+b,0) / times.length;
+      const biggest = Math.max(...times), smallest = Math.min(...times);
+      const workHour = Number(row.workHour) > 0 ? Number(row.workHour) : 7;
+      const cycleTime = avg;
+      const outputHour = Math.floor(3600 / cycleTime);
+      return { ...row, avg, biggest, smallest, cycleTime, outputHour, outputDay: Math.floor(outputHour * workHour), workHour };
+    }
+    function normalizeStoredData() {
+      dataList = dataList.map((row,index) => {
+        const normalized = { ...row, station:index+1, stationType:row.stationType === 'QC' ? 'QC' : 'OP' };
+        delete normalized.operator;
+        return recalculateRow(normalized) || normalized;
+      });
+      saveToStorage();
+    }
     function addData() {
       try {
-      if (typeof simState !== 'undefined' && simState !== 'stopped') { const msg='Stop simulasi sebelum mengubah data PE.'; aiBicara(msg); alert(msg); return; }
-      const type = document.getElementById('typeName').value;
-      const task = document.getElementById('task').value;
-      const stationType = document.getElementById('stationType').value;
-      const s1 = Number(document.getElementById('s1').value)||0;
-      const s2 = Number(document.getElementById('s2').value)||0;
-      const s3 = Number(document.getElementById('s3').value)||0;
-      const s4 = Number(document.getElementById('s4').value)||0;
-      const s5 = Number(document.getElementById('s5').value)||0;
-      const workHour = parseFloat(document.getElementById('workHour').value)||7;
-      const operator = parseFloat(document.getElementById('operator').value)||1;
-      const editIndex = parseInt(document.getElementById('editIndex').value);
-      if (!type && dataList.length === 0) { aiBicara("Isi Name Type dulu."); document.getElementById('typeName').focus(); return; }
-      if (!task || task.trim()==='') { aiBicara("Isi Job Title dulu."); document.getElementById('task').focus(); return; }
-      if (s1===0 && s2===0 && s3===0 && s4===0 && s5===0) { aiBicara("Isi minimal satu time step."); document.getElementById('s1').focus(); return; }
-      if (type) { currentType = type; const ct = document.getElementById('chartTitle'); if (ct) ct.innerText = currentType.toUpperCase(); }
-      const avg = ((s1+s2+s3+s4+s5)/5).toFixed(2);
-      const biggest = Math.max(s1,s2,s3,s4,s5);
-      const cycleTime = biggest / operator;
-      const smallest = Math.min(s1,s2,s3,s4,s5);
-      const outputHour = cycleTime>0 ? Math.floor(3600/cycleTime) : 0;
-      const outputDay = outputHour * workHour;
-      const data = {
-        type: currentType,
-        station: editIndex !== -1 ? dataList[editIndex].station : (dataList.length+1),
-        task, stationType, operator, s1, s2, s3, s4, s5,
-        avg, biggest, cycleTime, smallest, outputHour, outputDay, workHour
-      };
-      if (editIndex !== -1) dataList[editIndex] = data;
-      else dataList.push(data);
-      document.getElementById('editIndex').value = '-1';
-      document.getElementById('btnSubmit').textContent = '+ Tambah Data';
-      document.getElementById('task').value = '';
-      ['s1','s2','s3','s4','s5'].forEach(id => document.getElementById(id).value = '');
-      saveToStorage(); renderTable(); renderLayout(); renderAll(); pushHistory();
-      } catch (error) {
-        console.error("Gagal menambahkan data PE:", error);
-        const msg = "Data PE belum berhasil ditambahkan. Terjadi error: " + (error && error.message ? error.message : error);
-        aiBicara(msg);
-        alert(msg);
-      }
+        if (typeof simState !== 'undefined' && simState !== 'stopped') { alert('Stop simulasi sebelum mengubah data PE.'); return; }
+        const type = document.getElementById('typeName').value.trim() || currentType;
+        const task = document.getElementById('task').value.trim();
+        const stationType = document.getElementById('stationType').value === 'QC' ? 'QC' : 'OP';
+        const raw = ['s1','s2','s3','s4','s5'].map(id => document.getElementById(id).value.trim());
+        const times = raw.map(v => v === '' ? null : Number(v));
+        const workRaw = document.getElementById('workHour').value.trim();
+        const workHour = workRaw === '' ? 7 : Number(workRaw);
+        const editIndex = Number.parseInt(document.getElementById('editIndex').value,10);
+        if (!type) { alert('Isi Name Type terlebih dahulu.'); document.getElementById('typeName').focus(); return; }
+        if (!task) { alert('Isi Job Title terlebih dahulu.'); document.getElementById('task').focus(); return; }
+        if (!times.some(v => v !== null)) { alert('Isi minimal satu Time Step.'); document.getElementById('s1').focus(); return; }
+        if (times.some(v => v !== null && (!Number.isFinite(v) || v <= 0))) { alert('Time Step harus berupa angka lebih besar dari 0. Kosongkan pengukuran yang tidak dipakai.'); return; }
+        if (!Number.isFinite(workHour) || workHour <= 0 || workHour > 24) { alert('Hour / Day harus lebih dari 0 dan maksimal 24 jam.'); return; }
+        const measurements = Object.fromEntries(['s1','s2','s3','s4','s5'].map((k,i) => [k,times[i] === null ? 0 : times[i]]));
+        const base = { type, station: Number.isInteger(editIndex) && editIndex >= 0 && dataList[editIndex] ? dataList[editIndex].station : dataList.length+1, task, stationType, ...measurements, workHour };
+        const data = recalculateRow(base);
+        if (!data) { alert('Tidak ada pengukuran valid.'); return; }
+        currentType = type;
+        if (Number.isInteger(editIndex) && editIndex >= 0 && dataList[editIndex]) dataList[editIndex] = data;
+        else dataList.push(data);
+        document.getElementById('typeName').value = currentType;
+        document.getElementById('editIndex').value = '-1';
+        document.getElementById('btnSubmit').textContent = '+ Tambah Data';
+        document.getElementById('task').value = '';
+        ['s1','s2','s3','s4','s5'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('chartTitle').textContent = currentType.toUpperCase();
+        dataList.forEach((d,i) => d.station = i+1);
+        saveToStorage(); renderTable(); renderLayout(); renderAll(); pushHistory(); aiBicara('Data OP berhasil disimpan. CT dihitung dari rata-rata pengukuran.');
+        // Siapkan input berikutnya: kursor langsung kembali ke Job Title.
+        const nextTaskInput = document.getElementById('task');
+        if (nextTaskInput) {
+          nextTaskInput.focus();
+          nextTaskInput.setSelectionRange(nextTaskInput.value.length, nextTaskInput.value.length);
+        }
+      } catch (error) { console.error('Gagal menambahkan data PE:',error); alert('Data PE gagal disimpan: ' + error.message); }
     }
     function renderTable() {
-      const tbody = document.querySelector('#dataTable tbody');
-      if (!tbody) return;
-      if (dataList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="17" style="padding:20px;color:#94a3b8;">Belum ada data. Silakan tambah data di atas.</td></tr>`;
-        return;
-      }
-      const maxBiggest = Math.max(...dataList.map(d => d.biggest || 0));
-      let html = '';
-      dataList.forEach((d, i) => {
-        const isBn = d.biggest === maxBiggest && maxBiggest > 0;
-        html += `<tr class="${isBn?'bottleneck':''}">
+      const tbody = document.querySelector('#dataTable tbody'); if (!tbody) return;
+      if (!dataList.length) { tbody.innerHTML = '<tr><td colspan="16" style="padding:20px;color:#94a3b8;">Belum ada data. Silakan tambah data di atas.</td></tr>'; return; }
+      const maxCT = Math.max(...dataList.map(d => Number(d.cycleTime) || 0));
+      tbody.innerHTML = dataList.map((d,i) => {
+        const ct = Number(d.cycleTime) || 0, isBn = ct === maxCT && maxCT > 0;
+        const val = k => (Number(d[k]) || 0).toFixed(2);
+        return `<tr class="${isBn?'bottleneck':''}">
           <td>${i+1}</td><td>${escapeHtml(d.type||'')}</td><td>${escapeHtml(d.task||'')}</td>
           <td><span class="${d.stationType==='QC'?'badge-qc':'badge-op'}">${d.stationType||'OP'}</span></td>
-          <td>${d.operator}</td>
-          <td>${d.s1.toFixed(2)}</td><td>${d.s2.toFixed(2)}</td><td>${d.s3.toFixed(2)}</td>
-          <td>${d.s4.toFixed(2)}</td><td>${d.s5.toFixed(2)}</td>
-          <td>${d.avg}</td><td>${d.biggest.toFixed(2)}</td><td>${d.smallest.toFixed(2)}</td>
-          <td>${d.outputHour}</td><td>${d.outputDay}</td>
-          <td>${isBn?'⚠ BOTTLENECK':'OK'}</td>
-          <td>
-            <button class="btn-edit" onclick="editRow(${i})">✏</button>
-            <button class="btn-edit" style="background:#fee2e2;color:#991b1b;" onclick="deleteRow(${i})">🗑</button>
-          </td>
+          <td>${val('s1')}</td><td>${val('s2')}</td><td>${val('s3')}</td><td>${val('s4')}</td><td>${val('s5')}</td>
+          <td>${val('avg')}</td><td>${val('biggest')}</td><td>${val('smallest')}</td><td>${Number(d.outputHour)||0}</td><td>${Number(d.outputDay)||0}</td>
+          <td>${isBn?'⚠ BOTTLENECK':'OK'}</td><td><button class="btn-edit" onclick="editRow(${i})">✏</button> <button class="btn-edit" style="background:#fee2e2;color:#991b1b;" onclick="deleteRow(${i})">🗑</button></td>
         </tr>`;
-      });
-      tbody.innerHTML = html;
+      }).join('');
     }
     function editRow(i) {
-      const d = dataList[i];
-      if (!d) return;
-      document.getElementById('typeName').value = d.type || '';
+      const d = dataList[i]; if (!d) return;
+      document.getElementById('typeName').value = d.type || currentType;
       document.getElementById('task').value = d.task || '';
       document.getElementById('stationType').value = d.stationType || 'OP';
-      document.getElementById('s1').value = d.s1;
-      document.getElementById('s2').value = d.s2;
-      document.getElementById('s3').value = d.s3;
-      document.getElementById('s4').value = d.s4;
-      document.getElementById('s5').value = d.s5;
+      ['s1','s2','s3','s4','s5'].forEach(id => document.getElementById(id).value = Number(d[id]) || '');
       document.getElementById('workHour').value = d.workHour || 7;
-      document.getElementById('operator').value = d.operator || 1;
       document.getElementById('editIndex').value = i;
       document.getElementById('btnSubmit').textContent = '💾 Update Data';
       document.getElementById('task').focus();
@@ -1958,110 +2355,109 @@
     function deleteRow(i) {
       if (typeof simState !== 'undefined' && simState !== 'stopped') { aiBicara('Stop simulasi sebelum menghapus station.'); return; }
       if (!confirm('Hapus data station ini?')) return;
-      dataList.splice(i, 1);
-      dataList.forEach((d, idx) => d.station = idx + 1);
+      dataList.splice(i,1); dataList.forEach((d,idx) => d.station = idx+1);
       saveToStorage(); renderTable(); renderLayout(); renderAll(); pushHistory();
     }
-
     function renderAll() { renderChart(); renderDashboard(); renderSummary(); }
     function renderChart() {
-      const wrap = document.getElementById('chartWrapper');
-      if (!wrap) return;
-      if (dataList.length === 0) { wrap.innerHTML = '<div style="color:#94a3b8;padding:40px;width:100%;text-align:center;">Belum ada data untuk chart</div>'; return; }
-      const maxVal = Math.max(...dataList.map(d => d.biggest || 0), 1);
-      const maxBiggest = Math.max(...dataList.map(d => d.biggest || 0));
-      let html = '';
-      dataList.forEach((d, i) => {
-        const h = (d.biggest / maxVal) * 200;
-        const isBn = d.biggest === maxBiggest;
-        html += `<div class="bar-group" title="${escapeHtml(d.task)}">
-          <div class="bar-text-value">${d.biggest.toFixed(2)}s</div>
-          <div class="bar-rect ${isBn?'highlight-red':''}" style="height:${h}px;"></div>
-          <div class="bar-label-node">${i+1}</div>
-        </div>`;
-      });
-      wrap.innerHTML = html;
+      const wrap = document.getElementById('chartWrapper'); if (!wrap) return;
+      if (!dataList.length) { wrap.innerHTML = '<div style="color:#94a3b8;padding:40px;width:100%;text-align:center;">Belum ada data untuk chart</div>'; return; }
+      const cts = dataList.map(d => Number(d.cycleTime)||0), maxCT = Math.max(...cts,0.01);
+      wrap.innerHTML = dataList.map((d,i) => {
+        const ct = Number(d.cycleTime)||0, isBn = ct === maxCT;
+        return `<div class="bar-group" title="${escapeHtml(d.task)}"><div class="bar-text-value">${ct.toFixed(2)}s</div><div class="bar-rect ${isBn?'highlight-red':''}" style="height:${(ct/maxCT)*200}px;"></div><div class="bar-label-node">${i+1}</div></div>`;
+      }).join('');
     }
     function renderDashboard() {
-      const effVal = document.getElementById('peEffValue');
-      const effStat = document.getElementById('peEffStatus');
-      const effCard = document.getElementById('peEffCard');
-      const bnVal = document.getElementById('peBnValue');
-      const bnDesc = document.getElementById('peBnDesc');
-      const lossVal = document.getElementById('peLossValue');
-      const adviceBox = document.getElementById('peAdviceBox');
-      const adviceText = document.getElementById('peAdviceText');
+      const effVal = document.getElementById('peEffValue'), effStat = document.getElementById('peEffStatus'), effCard = document.getElementById('peEffCard');
+      const bnVal = document.getElementById('peBnValue'), bnDesc = document.getElementById('peBnDesc'), lossVal = document.getElementById('peLossValue');
+      const adviceBox = document.getElementById('peAdviceBox'), adviceText = document.getElementById('peAdviceText');
       if (!effVal) return;
-      if (dataList.length === 0) {
-        effVal.textContent = '0%'; effStat.textContent = 'Belum ada data masuk';
-        bnVal.textContent = '-'; bnDesc.textContent = 'Hambatan belum terdeteksi';
-        lossVal.textContent = '0%';
-        if (adviceBox) adviceBox.style.display = 'none';
-        return;
-      }
-      const sumBiggest = dataList.reduce((a,d) => a + d.biggest, 0);
-      const maxBiggest = Math.max(...dataList.map(d => d.biggest));
-      const effLb = (sumBiggest / (maxBiggest * dataList.length)) * 100;
-      effVal.textContent = effLb.toFixed(1) + '%';
-      effStat.textContent = effLb >= 85 ? 'Sangat Baik' : effLb >= 70 ? 'Cukup Baik' : 'Perlu Perbaikan';
-      effCard.classList.remove('card-danger','card-success');
-      if (effLb >= 85) effCard.classList.add('card-success');
-      else if (effLb < 70) effCard.classList.add('card-danger');
-      const bnIdx = dataList.findIndex(d => d.biggest === maxBiggest);
-      const bn = dataList[bnIdx];
-      bnVal.textContent = bn ? `St.${bnIdx+1}` : '-';
-      bnDesc.textContent = bn ? `${escapeHtml(bn.task)} — ${maxBiggest.toFixed(2)}s` : '-';
-      lossVal.textContent = (100 - effLb).toFixed(1) + '%';
-      if (adviceBox && adviceText) {
-        adviceBox.style.display = 'block';
-        adviceText.textContent = `Bottleneck di Station ${bnIdx+1} (${bn.task}) dengan waktu ${maxBiggest.toFixed(2)}s. ` +
-          `Line balancing efficiency ${effLb.toFixed(1)}%. ` +
-          (effLb < 85 ? `Rekomendasi: redistribusi elemen kerja dari station bottleneck ke station dengan waktu terendah, atau tambah man power di station bottleneck.` : `Line sudah seimbang, pertahankan.`);
-      }
+      if (!dataList.length) { effVal.textContent='0%'; effStat.textContent='Belum ada data masuk'; bnVal.textContent='-'; bnDesc.textContent='Hambatan belum terdeteksi'; lossVal.textContent='0%'; if(adviceBox)adviceBox.style.display='none'; return; }
+      const cts = dataList.map(d => Number(d.cycleTime)||0).filter(v => v>0), maxCT = Math.max(...cts), sumCT = cts.reduce((a,b)=>a+b,0);
+      const effLb = maxCT > 0 && cts.length ? (sumCT/(maxCT*cts.length))*100 : 0;
+      effVal.textContent=effLb.toFixed(1)+'%'; effStat.textContent=effLb>=85?'Sangat Baik':effLb>=70?'Cukup Baik':'Perlu Perbaikan';
+      effCard.classList.remove('card-danger','card-success'); if(effLb>=85)effCard.classList.add('card-success'); else if(effLb<70)effCard.classList.add('card-danger');
+      const bnIdx = dataList.findIndex(d => Number(d.cycleTime) === maxCT), bn = dataList[bnIdx];
+      bnVal.textContent = bn ? `St.${bnIdx+1}` : '-'; bnDesc.textContent = bn ? `${escapeHtml(bn.task)} — ${maxCT.toFixed(2)}s` : '-';
+      lossVal.textContent=(100-effLb).toFixed(1)+'%';
+      if(adviceBox&&adviceText){adviceBox.style.display='block';adviceText.textContent=`Bottleneck di Station ${bnIdx+1} (${bn.task}) dengan CT ${maxCT.toFixed(2)}s. Line balancing efficiency ${effLb.toFixed(1)}%. `+(effLb<85?'Rekomendasi: evaluasi pembagian elemen kerja dan perbaiki proses dengan CT tertinggi.':'Line relatif seimbang, pertahankan dan monitor variasi waktu.');}
     }
     function renderSummary() {
-      const totalOutput = document.getElementById('totalOutput');
-      const totalPerJam = document.getElementById('totalPerJam');
-      const totalManPower = document.getElementById('totalManPower');
-      const bottleneckPos = document.getElementById('bottleneckPos');
-      if (!totalOutput) return;
-      if (dataList.length === 0) {
-        totalOutput.textContent = '0'; totalPerJam.textContent = '0';
-        totalManPower.textContent = '0'; bottleneckPos.textContent = '0%';
-        return;
-      }
-      const maxBiggest = Math.max(...dataList.map(d => d.biggest));
-      const sumBiggest = dataList.reduce((a,d) => a + d.biggest, 0);
-      const totalMp = dataList.reduce((a,d) => a + (d.operator || 1), 0);
-      const workHour = dataList[0].workHour || 7;
-      const perJam = maxBiggest > 0 ? Math.floor(3600 / maxBiggest) : 0;
-      const perDay = perJam * workHour;
-      const effLb = (sumBiggest / (maxBiggest * dataList.length)) * 100;
-      totalOutput.textContent = perDay;
-      totalPerJam.textContent = perJam;
-      totalManPower.textContent = totalMp;
-      bottleneckPos.textContent = effLb.toFixed(1) + '%';
+      const totalOutput=document.getElementById('totalOutput'), totalPerJam=document.getElementById('totalPerJam');
+      const totalStations=document.getElementById('totalStations'), bottleneckPos=document.getElementById('bottleneckPos');
+      if(!totalOutput)return;
+      if(!dataList.length){totalOutput.textContent='0';totalPerJam.textContent='0';totalStations.textContent='0';bottleneckPos.textContent='0%';return;}
+      const maxCT=Math.max(...dataList.map(d=>Number(d.cycleTime)||0)), workHour=Number(dataList[0].workHour)||7;
+      const perJam=maxCT>0?Math.floor(3600/maxCT):0, perDay=Math.floor(perJam*workHour);
+      const cts=dataList.map(d=>Number(d.cycleTime)||0),sumCT=cts.reduce((a,b)=>a+b,0),effLb=maxCT>0?(sumCT/(maxCT*cts.length))*100:0;
+      totalOutput.textContent=perDay.toLocaleString('id-ID');totalPerJam.textContent=perJam.toLocaleString('id-ID');totalStations.textContent=dataList.length;bottleneckPos.textContent=effLb.toFixed(1)+'%';
     }
 
-    function exportExcel() {
-      if (dataList.length === 0) { aiBicara('Belum ada data untuk di-export'); return; }
-      let csv = 'Station,Type,Job Title,Role,ManPower,X1,X2,X3,X4,X5,Average,Maximum,Minimum,Output/Hour,Output/Day\n';
-      dataList.forEach((d, i) => {
-        csv += [i+1, `"${d.type||''}"`, `"${d.task||''}"`, d.stationType, d.operator,
-          d.s1, d.s2, d.s3, d.s4, d.s5, d.avg, d.biggest, d.smallest, d.outputHour, d.outputDay].join(',') + '\n';
-      });
-      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `PE_Time_Analysis_${(currentType||'data').replace(/[^a-zA-Z0-9]/g,'_')}_${Date.now()}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      aiBicara('Data di-export ke CSV/Excel');
+    function csvEscape(value) { const s=String(value ?? ''); return '"'+s.replace(/"/g,'""')+'"'; }
+    function getExportRows() {
+      return dataList.map((d,i)=>({Station:i+1,Type:d.type||'', 'Job Title':d.task||'', Role:d.stationType||'OP', X1:d.s1||'', X2:d.s2||'', X3:d.s3||'', X4:d.s4||'', X5:d.s5||'', Average:Number(d.avg)||0, CT:Number(d.cycleTime)||0, Maximum:Number(d.biggest)||0, Minimum:Number(d.smallest)||0, 'Output/Hour':Number(d.outputHour)||0, 'Hour/Day':Number(d.workHour)||7, 'Output/Day':Number(d.outputDay)||0}));
     }
+    async function exportExcel() {
+      if(!dataList.length){alert('Belum ada data untuk di-export.');return;}
+      if(!window.XLSX){try{await ensureExternalLibrary('XLSX','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');}catch(error){console.warn(error.message);}}
+      const rows=getExportRows(), base=`PE_Time_Analysis_${(currentType||'data').replace(/[^a-zA-Z0-9]/g,'_')}_${new Date().toISOString().slice(0,10)}`;
+      if(window.XLSX && XLSX.utils && XLSX.writeFile){
+        const ws=XLSX.utils.json_to_sheet(rows), wb=XLSX.utils.book_new();
+        ws['!cols']=[{wch:9},{wch:16},{wch:28},{wch:10},...Array(5).fill({wch:10}),...Array(7).fill({wch:14})];
+        XLSX.utils.book_append_sheet(wb,ws,'PE Time Study'); XLSX.writeFile(wb,base+'.xlsx'); aiBicara('File Excel (.xlsx) berhasil dibuat.');
+      } else {
+        const headers=Object.keys(rows[0]);
+        const csv=[headers.map(csvEscape).join(','),...rows.map(row=>headers.map(h=>csvEscape(row[h])).join(','))].join('\r\n');
+        const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+        a.href=url;a.download=base+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+        aiBicara('Pustaka Excel belum termuat. Data diunduh sebagai CSV yang bisa dibuka di Excel.');
+      }
+    }
+    function importExcel() { const input=document.getElementById('excelImportFile'); if(input){input.value='';input.click();} }
+    function parseCSVText(text) {
+      const rows=[];let row=[],field='',quoted=false;
+      for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(ch==='"'&&quoted&&next==='"'){field+='"';i++;}else if(ch==='"'){quoted=!quoted;}else if(ch===','&&!quoted){row.push(field);field='';}else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&next==='\n')i++;row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);row=[];field='';}else field+=ch;}
+      row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);if(!rows.length)return[];
+      const headers=rows.shift().map(h=>h.replace(/^\uFEFF/,'').trim());return rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,values[i]??''])));
+    }
+    function normalizeImportKey(key){return String(key||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');}
+    function handleExcelImport(event) {
+      const file=event.target.files && event.target.files[0];if(!file)return;
+      const ext=file.name.split('.').pop().toLowerCase();
+      const readRows=async()=>{
+        if(ext==='csv')return parseCSVText(await file.text());
+        if(!window.XLSX)await ensureExternalLibrary('XLSX','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+        if(!window.XLSX)throw new Error('Pustaka Excel belum tersedia. Simpan file menjadi CSV untuk alternatif import.');
+        const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:'array'}),sheet=workbook.Sheets[workbook.SheetNames[0]];
+        if(!sheet)throw new Error('Sheet Excel kosong.');return XLSX.utils.sheet_to_json(sheet,{defval:''});
+      };
+      readRows().then(rows=>{
+        if(!rows.length)throw new Error('File tidak memiliki baris data.');
+        const imported=[];
+        rows.forEach((raw,index)=>{
+          const obj={};Object.entries(raw).forEach(([k,v])=>obj[normalizeImportKey(k)]=v);
+          const pick=(...keys)=>{for(const k of keys){const key=normalizeImportKey(k);if(obj[key]!==undefined)return obj[key];}return '';};
+          const times={};['s1','s2','s3','s4','s5'].forEach(k=>{const v=String(pick(k)).trim();times[k]=v===''?0:Number(v);});
+          if(Object.values(times).some(v=>!Number.isFinite(v)||v<0))return;
+          const workValue=Number(pick('Hour/Day','Work Hour','Hour Day'));
+          const row={type:String(pick('Type','Name Type')||currentType||'Imported').trim(),station: dataList.length+imported.length+1,
+            task:String(pick('Job Title','Task','Job','Pekerjaan')||'').trim(),stationType:String(pick('Role','Station Type','StationType')||'OP').toUpperCase()==='QC'?'QC':'OP',
+            ...times,workHour:Number.isFinite(workValue)&&workValue>0?workValue:7};
+          const calculated=recalculateRow(row);if(row.task&&calculated)imported.push(calculated);
+        });
+        if(!imported.length)throw new Error('Tidak ada baris valid. Pastikan kolom Job Title/Task dan X1–X5 tersedia serta minimal satu waktu terisi.');
+        if(!confirm(`Ditemukan ${imported.length} baris valid. Tambahkan ke data yang sekarang?`))return;
+        dataList.push(...imported);dataList.forEach((d,i)=>d.station=i+1);currentType=currentType||imported[0].type;
+        document.getElementById('typeName').value=currentType;document.getElementById('chartTitle').textContent=currentType.toUpperCase();
+        saveToStorage();renderTable();renderLayout();renderAll();pushHistory();aiBicara(`${imported.length} baris berhasil di-import.`);
+      }).catch(error=>{console.error('Import Excel gagal:',error);alert('Import gagal: '+error.message);}).finally(()=>{event.target.value='';});
+    }
+
     function clearAllData() {
       if (!confirm('Hapus SEMUA data dan layout?')) return;
       dataList = []; layoutItems = [];
+      document.getElementById('editIndex').value = '-1'; document.getElementById('btnSubmit').textContent = '+ Tambah Data';
       historyStack = []; historyIndex = -1;
       selectedObjIds = []; selectedObjId = null;
       clipboard = []; spawnOffsetCounter = 0;
@@ -2149,7 +2545,7 @@
       return { main: `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`, ms: String(cs).padStart(2,'0') };
     }
     function _swTick() {
-      const now = _swElapsed + (Date.now() - _swStart);
+      const now = _swElapsed + (_swInterval ? (Date.now() - _swStart) : 0);
       const f = _fmtSw(now);
       const m = document.getElementById('fwStopwatchMain');
       const ms = document.getElementById('fwStopwatchMs');
@@ -2157,10 +2553,10 @@
       if (ms) ms.textContent = f.ms;
     }
     function swStart() { if (_swInterval) return; _swStart = Date.now(); _swInterval = setInterval(_swTick, 30); }
-    function swStop() { if (_swInterval) { clearInterval(_swInterval); _swInterval = null; } _swElapsed += Date.now() - _swStart; }
+    function swStop() { if (!_swInterval) return; clearInterval(_swInterval); _swInterval = null; _swElapsed += Date.now() - _swStart; _swTick(); }
     function swReset() { _swElapsed = 0; _swStart = 0; _swLaps = []; const c = document.getElementById('fwLapContainer'); if (c) c.innerHTML=''; if (_swInterval) { clearInterval(_swInterval); _swInterval=null; } _swTick(); }
     function swLap() {
-      if (!_swStart) return;
+      if (!_swInterval) return;
       _swLaps.push(_swElapsed + Date.now() - _swStart);
       const c = document.getElementById('fwLapContainer');
       if (c) c.innerHTML = _swLaps.map((t,i) => {
@@ -2318,14 +2714,16 @@
     // ============================================================
     // ASSEMBLY FLOW SIMULATOR
     // - OP/QC tetap bekerja di samping conveyor, bukan di atas belt.
-    // - CT memakai data PE: cycleTime (biggest / manpower sesuai tabel).
+    // - CT memakai rata-rata pengukuran X1-X5 dari setiap baris OP/QC.
     // - Produk bergerak di belt; roller hanya bergerak saat didorong OP.
     // ============================================================
     let simState = 'stopped', simRaf = null, simLastFrame = 0, simAccumulator = 0;
-    let simStations = [], simStages = [], simProducts = [], simNextProductId = 1;
+    let simStations = [], simStages = [], simConveyorStages = [], simProducts = [], simNextProductId = 1;
     let simMadeCount = 0, simFinishedCount = 0, simLogRows = [];
-    let simOp1Clock = 0, simOp1Busy = 0, simPalletCounts = {};
-    let simTableCounts = {}, simTableOwners = {}, simFloorCounts = {};
+    let simOp1Clock = 0, simOp1Busy = 0, simPalletCounts = {}, simSourcePallets = [];
+    // Snapshot kondisi palet sebelum simulasi: Pause harus membekukan state, Stop mengembalikan state awal.
+    let simPalletBaseline = null;
+    let simTableCounts = {}, simTableOwners = {}, simFloorCounts = {}, simBeltEndCounts = {};
     const SIM_PRODUCT_INTERVAL_MIN = 0.08;
 
     function simLog(message) {
@@ -2355,6 +2753,12 @@
       return {x:c.x+a.x*t,y:c.y+a.y*t,t};
     }
     function simDistance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
+    function simSegmentProjection(point,a,b) {
+      const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy||1;
+      const t=((point.x-a.x)*dx+(point.y-a.y)*dy)/len2;
+      const clamped=Math.max(0,Math.min(1,t));
+      return {t:clamped,x:a.x+dx*clamped,y:a.y+dy*clamped};
+    }
     function simStationBelt(station,belts) {
       const c=simCenter(station);
       let best=null,bestD=Infinity;
@@ -2362,16 +2766,33 @@
         if(d<bestD){bestD=d;best=b;}});
       return best;
     }
-    function simBuildStations() {
-      const auto=dataList.map((d,i)=>layoutItems.find(x=>String(x.id)==='auto-'+i)).filter(Boolean);
-      const stations=auto.map((item,i)=>({item,data:dataList[i],index:i,queue:[],bufferQueue:[],current:null,remaining:0,loading:null,belt:null,done:0,processGroupId:item.processGroupId||null}));
+    function simIsPalletOnConveyor(pallet) {
       const belts=layoutItems.filter(i=>i.type==='conveyor'||i.type==='roller');
-      if(!stations.length) throw new Error('Belum ada OP/QC dari tabel PE. Tambahkan data station terlebih dahulu.');
-      if(!belts.length) throw new Error('Belum ada Conveyor atau Roller di layout. Tambahkan minimal satu jalur.');
-      stations.forEach(s=>{s.belt=simStationBelt(s.item,belts);});
-      const primary=stations[0].belt, axis=simAxis(primary);
-      stations.sort((a,b)=>{const ca=simCenter(a.item),cb=simCenter(b.item);const pa=ca.x*axis.x+ca.y*axis.y,pb=cb.x*axis.x+cb.y*axis.y;return Math.abs(pa-pb)>2?pa-pb:ca.y-cb.y;});
-      stations.forEach((s,i)=>{s.index=i;s.ct=Math.max(0.05,Number(s.data.cycleTime)||Number(s.data.biggest)||0);s.belt=simStationBelt(s.item,belts);});
+      const pc=simCenter(pallet);
+      return belts.some(belt=>{const q=simNearestPointOnBelt(pc,belt);const reach=Math.hypot(pallet.width||82,pallet.height||68)/2+Math.max(8,(belt.height||20)/2);return Math.abs(q.t)<=(belt.width||60)/2&&simDistance(pc,q)<=reach;});
+    }
+    function simBuildStations() {
+      // Hanya OP/QC yang sudah dipindahkan keluar dari Spawn Tray yang boleh bekerja.
+      // OP/QC yang masih menunggu di toolbar atas tidak dianggap sebagai station produksi.
+      const auto=dataList.map((d,i)=>layoutItems.find(x=>String(x.id)==='auto-'+i)).filter(Boolean);
+      const placed=auto.filter(item=>!item.inSpawnTray && item.customX!==undefined && item.customY!==undefined);
+      const belts=layoutItems.filter(i=>i.type==='conveyor'||i.type==='roller');
+      if(!placed.length) throw new Error('Belum ada OP/QC di area Layout Produksi. Seret OP/QC dari toolbar atas ke area kerja terlebih dahulu.');
+
+      // Semua OP/QC yang sudah ditempatkan di layout adalah station aktif,
+      // termasuk station di luar/jauh dari conveyor. Mode kerja ditentukan dari setelan masing-masing.
+      const stations=placed.map(item=>({item,data:dataList[parseInt(String(item.id).replace('auto-',''))],index:parseInt(String(item.id).replace('auto-','')),queue:[],bufferQueue:[],current:null,remaining:0,loading:null,belt:null,done:0,passedCount:0,processGroupId:item.processGroupId||null}));
+      stations.forEach(s=>{
+        const configured=layoutItems.find(x=>String(x.id)===String(s.item.sourceConveyorId||'')&&(x.type==='conveyor'||x.type==='roller'));
+        s.belt=configured||simStationBelt(s.item,belts);
+        s.ct=Math.max(0.05,Number(s.data.cycleTime)||Number(s.data.avg)||Number(s.data.biggest)||0);
+        s.layoutOrder=s.index;
+      });
+      // Urutan proses mengikuti nomor OP/QC, bukan kedekatan fisik ke conveyor.
+      stations.sort((a,b)=>a.index-b.index);
+      const beltRequired=stations.filter(st=>(st.item.sourceFlowMode||'conveyor')!=='pallet');
+      const beltMissing=beltRequired.filter(st=>!st.belt);
+      if(beltMissing.length) throw new Error('OP/QC '+beltMissing.map(st=>st.data.station||st.index+1).join(', ')+' memakai metode conveyor tetapi belum memilih Conveyor/Roller sumber. Pilih conveyor di pengaturan OP/QC tersebut.');
       // Setiap Group OP/QC menjadi satu tahapan dengan beberapa resource paralel.
       const stageMap=new Map(); simStages=[];
       stations.forEach(st=>{
@@ -2380,33 +2801,49 @@
         const stage=stageMap.get(key);stage.members.push(st);st.stage=stage;st.stageIndex=stage.index;
       });
       simStages.forEach((stage,i)=>{stage.index=i;stage.members.forEach(st=>st.stageIndex=i);});
+      // Jalur conveyor hanya melewati OP/QC yang memang dikonfigurasi menerima
+      // barang dari conveyor. Station yang bekerja mandiri dari palet di luar
+      // conveyor tidak boleh menjadi tujuan transit barang conveyor.
+      const conveyorInputStages=new Map();
+      stations.filter(st=>['conveyor_to_pallet','conveyor_to_conveyor'].includes(st.item.sourceFlowMode||'conveyor'))
+        .forEach(st=>{
+          const key=st.processGroupId||('BELT-'+st.item.id);
+          if(!conveyorInputStages.has(key))conveyorInputStages.set(key,{index:0,key,members:[],belt:st.belt});
+          const routeStage=conveyorInputStages.get(key);routeStage.members.push(st);st.conveyorRouteStage=routeStage;
+        });
+      simConveyorStages=Array.from(conveyorInputStages.values()).sort((a,b)=>Math.min(...a.members.map(x=>x.index))-Math.min(...b.members.map(x=>x.index)));
+      simConveyorStages.forEach((stage,i)=>{stage.index=i;stage.members.forEach(st=>st.conveyorRouteStage=stage);});
+      // Sumber bahan ditentukan manual dari pengaturan masing-masing OP/QC.
+      // Tidak ada deteksi/pemilihan pemilik otomatis berdasarkan jarak.
+      simSourcePallets = stations.map(st=>{
+        const pallet=layoutItems.find(x=>String(x.id)===String(st.item.sourcePalletId||''));
+        if(!pallet)return null;
+        // Palet Hasil boleh dipilih sebagai sumber sejak masih kosong.
+        // Ia belum memasok produk sampai proses sebelumnya mengisinya dan mengubah tipenya menjadi palet_barang.
+        if(!['palet_barang','palet'].includes(pallet.type)||Number(pallet.stock||0)<=0)return null;
+        return {item:pallet,station:st,ownerStationId:String(st.item.id),ownerDistance:simDistance(simCenter(pallet),simCenter(st.item)),clock:Math.max(0.25,st.ct),onConveyor:st.item.sourceFlowMode==='conveyor'};
+      }).filter(Boolean);
+      const sourceRequired=stations.filter(st=>!['conveyor_to_pallet','conveyor_to_conveyor'].includes(st.item.sourceFlowMode||'conveyor') && st.item.sourcePalletId);
+      if(!simSourcePallets.length) throw new Error('Belum ada OP/QC yang mengambil bahan dari Palet Barang. Atur minimal satu OP/QC sebagai sumber awal produksi.');
+      const invalid=sourceRequired.filter(st=>{const configured=layoutItems.find(x=>String(x.id)===String(st.item.sourcePalletId||''));return !configured||!['palet_barang','palet'].includes(configured.type);});
+      if(invalid.length) throw new Error('Ada OP/QC yang memilih sumber yang bukan palet. Pilih Palet Barang atau Palet Hasil yang akan diisi oleh proses sebelumnya.');
       return stations;
     }
     function simDispatchStages() {
-      simStages.forEach(stage=>{
-        // Produk baru dari jalur selalu mendapat slot kosong lebih dahulu.
-        stage.members.forEach(member=>{
-          if(!member.current && stage.queue.length){
-            const product=stage.queue.shift();
-            if(product.bufferType)simReleaseBuffer(product);
-            member.queue.push(product); simStartNextStation(member);
-          }
-        });
-        // Jika seluruh resource sibuk, visualisasikan WIP yang menunggu di meja/lantai.
-        if(stage.queue.length && stage.members.every(member=>!!member.current)){
-          const storageOwner=stage.members[0];
-          stage.queue.forEach(product=>{if(!product.bufferType)simStoreOverflow(storageOwner,product);});
-        }
+      // Setiap OP/QC mengambil produk dari antreannya sendiri.
+      // Tidak ada pemindahan otomatis dari OP3 ke OP4 di dalam group paralel.
+      simStations.forEach(station=>{
+        if(!station.current && station.queue.length) simStartNextStation(station);
       });
     }
-    function simCreateProduct(station) {
+    function simCreateProduct(station, sourcePallet=null) {
       const id=simNextProductId++;
-      const c=simCenter(station.item);
-      const product={id,label:'P'+id,x:c.x,y:c.y+Math.max(35,(station.item.height||60)/2+22),state:'processing',stationIndex:0,stageIndex:0,progress:0,belt:null,from:null,to:null,travel:0,travelDuration:0,element:null};
+      const c=sourcePallet?simCenter(sourcePallet):simCenter(station.item);
+      const product={id,label:'P'+id,x:c.x,y:c.y+Math.max(35,(sourcePallet?sourcePallet.height:station.item.height||60)/2+22),state:'processing',stationIndex:0,stageIndex:0,progress:0,belt:null,from:null,to:null,travel:0,travelDuration:0,element:null};
       const el=document.createElement('div');el.className='sim-product in-process';el.textContent=id;el.dataset.productId=id;
       document.getElementById('layoutContentWrapper').appendChild(el);product.element=el;
       simProducts.push(product);simMadeCount++;
-      simLog(`Produk ${product.label} mulai dikerjakan ${station.data.stationType||'OP'} ${station.data.station||station.index+1}.`);
+      simLog(sourcePallet?`${station.data.stationType||'OP'} ${station.data.station||station.index+1} mengambil ${product.label} dari Palet Barang.`:`Produk ${product.label} mulai dikerjakan ${station.data.stationType||'OP'} ${station.data.station||station.index+1}.`);
       return product;
     }
     function simGetOrCreateLoading(station) {
@@ -2426,8 +2863,10 @@
       const b=obj.querySelector('.sim-station-badge');if(b)b.textContent=state;
       const loading=simGetOrCreateLoading(station);loading.classList.toggle('active',state==='WORKING');
       let alertMark=obj.querySelector('.sim-idle-alert');
-      const idle=(state==='READY' && !station.current && !station.queue.length && !station.bufferQueue.length && (!station.stage || !station.stage.queue.length));
-      if(idle){obj.classList.add('has-idle-alert');if(!alertMark){alertMark=document.createElement('div');alertMark.className='sim-idle-alert';alertMark.textContent='?';obj.appendChild(alertMark);}}
+      // Tanda seru hanya muncul jika minimal 2 produk benar-benar melewati station
+      // paralel ini saat station sedang READY/kosong. Bukan sekadar karena station idle.
+      const overdue=(station.passedCount||0)>=2 && !station.current && !station.queue.length && !station.bufferQueue.length;
+      if(overdue){obj.classList.add('has-idle-alert');if(!alertMark){alertMark=document.createElement('div');alertMark.className='sim-idle-alert';alertMark.textContent='!';alertMark.title='2 barang atau lebih telah melewati station ini saat tidak bekerja';obj.appendChild(alertMark);}}
       else {if(alertMark)alertMark.remove();obj.classList.remove('has-idle-alert');}
     }
     function simNearestStationForTable(table) {
@@ -2493,53 +2932,153 @@
       // Prioritas 2: stok buffer (meja/lantai), hanya saat conveyor/arrival queue kosong.
       else if(station.bufferQueue.length){product=station.bufferQueue.shift();fromBuffer=true;simReleaseBuffer(product);}
       if(!product)return;
-      station.current=product;station.remaining=station.ct;
+      station.current=product;station.remaining=station.ct;station.passedCount=0;
       product.state='processing';product.stationIndex=station.stageIndex??station.index;product.element.classList.add('in-process');
       const c=simCenter(station.item);product.x=c.x;product.y=c.y+Math.max(35,(station.item.height||60)/2+22);
       simSetStationState(station,'WORKING');
       simLog(`${product.label} mulai proses ${station.data.stationType||'OP'} ${station.data.station||station.index+1} · CT ${station.ct.toFixed(2)}s${fromBuffer?' (diambil dari buffer karena conveyor kosong)':''}.`);
     }
     function simOutputPallet(product,lastStation) {
-      const palets=layoutItems.filter(i=>i.type==='palet');
-      let pallet=null;
-      if(palets.length){const c=simCenter(lastStation.item);pallet=palets.sort((a,b)=>simDistance(c,simCenter(a))-simDistance(c,simCenter(b)))[0];}
+      // Gunakan palet tujuan yang dipilih OP/QC. Jangan diam-diam memilih palet lain.
+      // Palet yang sudah berubah menjadi Palet Barang tetap menjadi tujuan valid.
+      const configuredOutput=layoutItems.find(i=>String(i.id)===String(lastStation.item.outputPalletId||'')&&(i.type==='palet'||i.type==='palet_barang'));
+      const pallet=configuredOutput||null;
       if(pallet){
-        const count=(simPalletCounts[pallet.id]||0)+1;simPalletCounts[pallet.id]=count;
+        const wasOutputPallet=pallet.type==='palet';
+        const count=(simPalletCounts[pallet.id]||Number(pallet.stock)||0)+1;
+        simPalletCounts[pallet.id]=count;
+        pallet.type='palet_barang';pallet.stock=count;
+        // Beri nomor input satu kali saat palet hasil pertama kali terisi; nomor stabil sesudahnya.
+        if(wasOutputPallet||pallet.palletNumberType!=='palet_barang'){
+          const nextInputNo=layoutItems.filter(x=>x.type==='palet_barang'&&String(x.id)!==String(pallet.id)).reduce((m,x)=>Math.max(m,Number(x.palletNumber)||0),0)+1;
+          pallet.palletNumber=nextInputNo;pallet.palletNumberType='palet_barang';
+        }
         const el=document.querySelector(`.layout-object[data-id="${pallet.id}"]`);
-        if(el){let badge=el.querySelector('.sim-pallet-count');if(!badge){badge=document.createElement('div');badge.className='sim-pallet-count';el.appendChild(badge);}badge.textContent='+'+count;}
-        const c=simCenter(pallet);product.x=c.x+(count%3-1)*7;product.y=c.y-8-Math.floor((count-1)/3)*5;
-        simLog(`${product.label} selesai dan ditumpuk pada Palet (${count} pcs).`);
+        if(el){el.classList.remove('obj-palet');el.classList.add('obj-palet_barang');const numberBadge=el.querySelector('.pallet-number-badge');if(numberBadge)numberBadge.textContent='PALET BARANG '+pallet.palletNumber;let badge=el.querySelector('.sim-pallet-count');if(!badge){badge=document.createElement('div');badge.className='sim-pallet-count';el.appendChild(badge);}badge.textContent='BARANG '+count;}
+        // Jika palet ini sudah ditetapkan sebagai sumber station lain, aktifkan saat mulai terisi.
+        if(!simSourcePallets.some(src=>String(src.item.id)===String(pallet.id))){
+          const assigned=simStations.find(st=>String(st.item.sourcePalletId||'')===String(pallet.id));
+          if(assigned){simSourcePallets.push({item:pallet,station:assigned,ownerStationId:String(assigned.item.id),ownerDistance:simDistance(simCenter(pallet),simCenter(assigned.item)),clock:Math.max(0.25,assigned.ct),onConveyor:assigned.item.sourceFlowMode==='conveyor'});simLog(`PALET ${pallet.palletNumber||''} sekarang aktif sebagai sumber untuk OP/QC ${assigned.data.station||assigned.index+1}.`);}
+        }
+        // Tampilkan barang bertumpuk/berlapis pada area palet, tidak berpindah-pindah palet.
+        const c=simCenter(pallet),cols=4,slot=(count-1)%cols,row=Math.floor((count-1)/cols);
+        product.x=c.x+(slot-(cols-1)/2)*13;
+        product.y=c.y+8-row*11;
+        simLog(`${product.label} selesai dan ditumpuk pada PALET BARANG ${pallet.palletNumber} (${count} pcs).`);
       } else {
-        const c=simCenter(lastStation.item);product.x=c.x+45+(simFinishedCount%5)*12;product.y=c.y+45+Math.floor(simFinishedCount/5)*9;
-        simLog(`${product.label} selesai. Tidak ada palet, produk diletakkan di area bawah/cecer.`);
+        product.state='waiting_output';
+        const c=simCenter(lastStation.item);product.x=c.x;product.y=c.y+Math.max(35,(lastStation.item.height||60)/2+22);
+        simLog(`${product.label} selesai, tetapi palet tujuan belum dipilih atau tidak tersedia. Pilih Palet Hasil pada pengaturan OP/QC ini.`);
       }
-      product.state='finished';product.element.classList.remove('in-process');simFinishedCount++;
+      product.state=product.state==='waiting_output'?'waiting_output':'finished';
+      product.element.classList.remove('in-process');
+      if(product.state==='finished')simFinishedCount++;
+    }
+    function simParkAtConveyorEnd(product,station) {
+      const belt=station.belt||layoutItems.find(x=>String(x.id)===String(station.item.sourceConveyorId||''));
+      if(!belt)return false;
+      const ends=simBeltEnds(belt),sc=simCenter(station.item);
+      const end=ends.slice().sort((a,b)=>simDistance(a,sc)-simDistance(b,sc))[0];
+      // Hanya parkir di ujung fisik conveyor jika station memang berada dekat ujung tersebut.
+      if(simDistance(end,sc)>Math.max(110,(station.item.width||60)))return false;
+      const key=String(belt.id),count=(simBeltEndCounts[key]||0)+1;simBeltEndCounts[key]=count;
+      const axis=simAxis(belt),spacing=25;
+      // Produk berderet ke arah dalam conveyor; tidak ditumpuk di satu titik.
+      product.x=end.x-axis.x*(count-1)*spacing;
+      product.y=end.y-axis.y*(count-1)*spacing;
+      product.state='finished';product.element.classList.remove('in-process');
+      product.element.classList.add('sim-belt-queued');
+      simFinishedCount++;
+      simLog(`${product.label} selesai di ujung conveyor dan menunggu berderet di atas conveyor (urutan ${count}).`);
+      return true;
     }
     function simCompleteStation(station) {
       const product=station.current;if(!product)return;
       station.current=null;station.done++;simSetStationState(station,'READY');product.element.classList.remove('in-process');
-      const stage=station.stage||simStages[station.stageIndex??station.index];
-      if(!stage || stage.index===simStages.length-1){simOutputPallet(product,station);return;}
-      const nextStage=simStages[stage.index+1],next=nextStage.members[0],belt=nextStage.belt||next.belt;
+      // Mode 1: sumber palet -> proses -> palet hasil.
+      // Mode 2: barang datang dari conveyor -> proses -> palet hasil.
+      // Mode conveyor biasa dan conveyor_to_conveyor meneruskan barang ke station berikutnya di atas conveyor.
+      const stationFlowMode=station.item.sourceFlowMode||'conveyor';
+      // Mode yang berakhir di palet harus benar-benar menuju palet tujuan.
+      // Produk dari sumber palet dengan mode 'conveyor' tetap wajib masuk belt,
+      // tidak boleh dianggap sebagai produk pallet-output hanya karena asalnya palet.
+      if(stationFlowMode==='pallet'||stationFlowMode==='conveyor_to_pallet'){simOutputPallet(product,station);return;}
+      // Transit belt melewati station yang bekerja mandiri dari palet. Hanya
+      // station yang disetel Conveyor -> Proses yang boleh menerima produk belt.
+      const nextStage=simConveyorStages.find(routeStage=>Math.min(...routeStage.members.map(x=>x.index))>station.index);
+      if(!nextStage){if(['conveyor','conveyor_to_conveyor'].includes(stationFlowMode)&&simParkAtConveyorEnd(product,station))return;simOutputPallet(product,station);return;}
+      // Pilih operator tujuan saat produk berangkat. Jika OP3 sedang bekerja,
+      // produk tetap berjalan di conveyor menuju OP4; OP3 tidak menyerahkan produk.
+      // Setelah target dipilih, produk tetap menjadi antrean target itu dan tidak
+      // dialihkan lagi ke anggota group lain saat tiba.
+      const next=nextStage.members.find(member=>!member.current && !member.queue.length)
+        || nextStage.members.find(member=>!member.current)
+        || nextStage.members.slice().sort((a,b)=>a.queue.length-b.queue.length)[0];
+      const belt=next.belt||nextStage.belt;
       if(!belt){product.state='blocked';simLog(`${product.label} tertahan: proses berikutnya tidak menemukan conveyor/roller.`);return;}
       const from=simCenter(station.item),to=simCenter(next.item),p1=simNearestPointOnBelt(from,belt),p2=simNearestPointOnBelt(to,belt);
-      product.state='moving';product.belt=belt;product.from=p1;product.to=p2;product.travel=0;product.travelDuration=Math.max(0.2,1/(Math.max(0.01,Number(belt.speed)||0.5)));
-      product.x=p1.x;product.y=p1.y;product.nextStageIndex=nextStage.index;
-      simLog(`${product.label} selesai di ${station.data.stationType} ${station.data.station||station.index+1}; menuju proses berikutnya${nextStage.members.length>1?' (Group paralel)':''} lewat ${belt.type.toUpperCase()}.`);
+      const distance=simDistance(p1,p2);
+      const beltSpeed=Math.max(0.01,Number(belt.speed)||0.5);
+      const speedPixelsPerSecond=beltSpeed*100;
+      product.state='moving';product.belt=belt;product.from=p1;product.to=p2;product.travel=0;
+      product.travelDuration=Math.max(0.05,distance/speedPixelsPerSecond);
+      product.targetStation=next;product.x=p1.x;product.y=p1.y;product.nextStageIndex=nextStage.index;product.nextStageRef=nextStage;
+      simLog(`${product.label} selesai di ${station.data.stationType} ${station.data.station||station.index+1}; berjalan di conveyor menuju ${next.data.stationType||'OP'} ${next.data.station||next.index+1}${nextStage.members.length>1?' (Group paralel)':''} dengan kecepatan conveyor.`);
     }
     function simStep(dt) {
       if(!simStations.length)return;
-      const firstStage=simStages[0],first=firstStage?.members[0];
-      if(first){simOp1Clock+=dt;if(simOp1Clock>=first.ct){simOp1Clock-=first.ct;firstStage.queue.push(simCreateProduct(first));}}
+      // OP/QC mengambil sendiri satu barang dari palet. Tidak ada stok yang menumpuk di antrean.
+      simSourcePallets.forEach(src=>{
+        const pallet=src.item, station=src.station;
+        // Kunci kepemilikan: hanya OP/QC terdekat yang ditetapkan saat palet didaftarkan.
+        // Jangan pernah membagi atau memindahkan sumber palet ke OP/QC lain saat runtime.
+        if(!station || String(station.item.id)!==String(src.ownerStationId) || !simStations.includes(station)) return;
+        if(Number(pallet.stock||0)<=0 || station.current || station.queue.length) return;
+        src.clock+=dt;
+        const interval=Math.max(0.25, station.ct);
+        if(src.clock>=interval){
+          src.clock-=interval; pallet.stock=Math.max(0, Number(pallet.stock||0)-1);
+          const obj=document.querySelector(`.layout-object[data-id="${pallet.id}"]`);
+          if(obj){let b=obj.querySelector('.sim-pallet-count');if(!b){b=document.createElement('div');b.className='sim-pallet-count';obj.appendChild(b);}b.textContent='STOK '+pallet.stock;}
+          const product=simCreateProduct(station,pallet);
+          product.flowMode=src.onConveyor?'conveyor':'pallet';
+          product.x=simCenter(pallet).x;product.y=simCenter(pallet).y;
+          station.queue.push(product);
+          simLog(`${station.data.stationType||'OP'} ${station.data.station||station.index+1} mengambil sendiri ${product.label} dari palet ${src.onConveyor?'di area conveyor':'di area kerja'}; stok tersisa ${pallet.stock}.`);
+        }
+      });
       simDispatchStages();
       simStations.forEach(st=>{if(st.current){st.remaining-=dt;if(st.remaining<=0)simCompleteStation(st);}});
       simProducts.forEach(p=>{
         if(p.state!=='moving')return;
         const belt=p.belt;if(belt.type==='conveyor'&&belt.animating===false)return;
-        const nextStage=simStages[p.nextStageIndex];const next=nextStage?.members[0];
-        if(belt.type==='roller'&&nextStage?.members.some(m=>m.current))return;
+        const nextStage=p.nextStageRef||simConveyorStages[p.nextStageIndex];const next=p.targetStation||nextStage?.members[0];
+        if(belt.type==='roller'&&next?.current)return;
+        const previousT=Math.min(1,p.travel/p.travelDuration);
         p.travel+=dt;const t=Math.min(1,p.travel/p.travelDuration);p.x=p.from.x+(p.to.x-p.from.x)*t;p.y=p.from.y+(p.to.y-p.from.y)*t;
-        if(t>=1&&nextStage){p.stationIndex=nextStage.index;p.state='queued';p.element.classList.remove('in-process');nextStage.queue.push(p);simLog(`${p.label} sampai di proses ${next.data.stationType} ${next.data.station||next.index+1}${nextStage.members.length>1?' (Group paralel)':''}; mencari OP/QC yang kosong.`);}
+        // Catat produk yang melewati anggota lain dari group paralel menuju targetnya.
+        // Jika station sedang bekerja/ada antrean saat barang lewat, kondisi masih aman.
+        if(nextStage && next && nextStage.members.length>1){
+          p._passedStations=p._passedStations||new Set();
+          nextStage.members.forEach(member=>{
+            if(member===next || p._passedStations.has(member.item.id))return;
+            const projection=simSegmentProjection(simCenter(member.item),p.from,p.to);
+            const radius=Math.max(member.item.width||60,member.item.height||60)/2+18;
+            if(projection.t>previousT && projection.t<=t && simDistance(simCenter(member.item),projection)<=radius){
+              p._passedStations.add(member.item.id);
+              if(!member.current && !member.queue.length && !member.bufferQueue.length){
+                member.passedCount=(member.passedCount||0)+1;
+                simSetStationState(member,'READY');
+                simLog(`${member.data.stationType||'OP'} ${member.data.station||member.index+1} belum mengambil barang: ${member.passedCount} barang sudah melewati posisinya dan dikerjakan anggota paralel lainnya.`);
+              }
+            }
+          });
+        }
+        if(t>=1&&nextStage&&next){
+          p.stationIndex=nextStage.index;p.state='queued';p.element.classList.remove('in-process');
+          next.queue.push(p);
+          simLog(`${p.label} tiba di posisi ${next.data.stationType||'OP'} ${next.data.station||next.index+1}; ${next.current?'menunggu OP tersebut selesai':'diambil oleh OP tersebut'}.`);
+        }
       });
       simDispatchStages();
       simProducts.forEach(p=>{p.element.style.left=p.x+'px';p.element.style.top=p.y+'px';});
@@ -2557,23 +3096,82 @@
     function startAssemblySimulation() {
       if(simState==='running')return;
       if(simState==='stopped'){
+        // Ambil baseline hanya setelah konfigurasi valid, sebelum simulasi mengubah stok/jenis palet.
         try{simStations=simBuildStations();}catch(e){alert(e.message);return;}
-        simProducts=[];simMadeCount=0;simFinishedCount=0;simNextProductId=1;simOp1Clock=0;simPalletCounts={};simTableCounts={};simTableOwners={};simFloorCounts={};simLogRows=[];
+        simPalletBaseline=layoutItems
+          .filter(item=>item.type==='palet'||item.type==='palet_barang')
+          .map(item=>({id:item.id,type:item.type,stock:item.stock}));
+        simProducts=[];simMadeCount=0;simFinishedCount=0;simNextProductId=1;simOp1Clock=0;simPalletCounts={};simTableCounts={};simTableOwners={};simFloorCounts={};simBeltEndCounts={};simLogRows=[];
         document.querySelectorAll('.sim-product,.sim-loading,.sim-pallet-count,.sim-buffer-count,.sim-floor-tag,.sim-station-badge,.sim-idle-alert').forEach(e=>e.remove());
         simStations.forEach(st=>{st.queue=[];st.bufferQueue=[];st.current=null;st.remaining=0;st.done=0;simPlaceStationMarker(st);});
-        // Produk pertama langsung mulai diproses di OP/QC pertama.
-        const firstStage=simStages[0],first=firstStage.members[0];firstStage.queue.push(simCreateProduct(first));simDispatchStages();
-        simLog(`Simulasi dimulai. ${simStations.length} OP/QC dalam ${simStages.length} tahapan proses; Group OP/QC berjalan paralel.`);
+        simSourcePallets.forEach(src=>{src.clock=Math.max(0.25,src.station.ct);});
+        simLog(`Simulasi dimulai. ${simStations.length} OP/QC aktif (termasuk yang jauh dari conveyor); ${simConveyorStages.length} tahapan penerima conveyor. Setiap OP/QC bekerja sesuai sumber dan metode yang ditetapkan manual; hasil tidak kembali ke palet sumber.`);
       }
+      // Saat produksi dimulai, tutup panel Layout Tools agar tidak menutupi area kerja.
+      if (typeof ftClose === 'function') ftClose();
       simState='running';simLastFrame=0;simAccumulator=0;simUpdatePanel();simRaf=requestAnimationFrame(simFrame);
     }
     function pauseAssemblySimulation(){if(simState!=='running')return;simState='paused';if(simRaf)cancelAnimationFrame(simRaf);simRaf=null;simUpdatePanel();simLog('Simulasi dijeda.');}
-    function stopAssemblySimulation(){if(simRaf)cancelAnimationFrame(simRaf);simRaf=null;simState='stopped';
+    function stopAssemblySimulation(){
+      if(simRaf)cancelAnimationFrame(simRaf);
+      simRaf=null;simState='stopped';
+      // Stop = reset penuh. Pulihkan jenis dan stok palet ke kondisi saat START terakhir.
+      if(Array.isArray(simPalletBaseline)){
+        simPalletBaseline.forEach(base=>{
+          const item=layoutItems.find(x=>String(x.id)===String(base.id));
+          if(item){item.type=base.type;if(base.stock===undefined)delete item.stock;else item.stock=base.stock;}
+        });
+      }
       document.querySelectorAll('.sim-product,.sim-loading,.sim-pallet-count,.sim-buffer-count,.sim-floor-tag,.sim-station-badge,.sim-idle-alert').forEach(e=>e.remove());
-      simStations=[];simStages=[];simProducts=[];simMadeCount=0;simFinishedCount=0;simOp1Clock=0;simPalletCounts={};simTableCounts={};simTableOwners={};simFloorCounts={};simLogRows=[];
-      simLog('Simulasi di-reset.');simUpdatePanel();}
+      document.querySelectorAll('.layout-object.has-idle-alert').forEach(e=>e.classList.remove('has-idle-alert'));
+      simStations=[];simStages=[];simConveyorStages=[];simProducts=[];simMadeCount=0;simFinishedCount=0;simOp1Clock=0;simPalletCounts={};simSourcePallets=[];simTableCounts={};simTableOwners={};simFloorCounts={};simBeltEndCounts={};simLogRows=[];
+      simPalletBaseline=null;
+      // RESET PENUH: lepaskan Group Paralel dan kembalikan konfigurasi sumber/metode/tujuan OP-QC ke default.
+      // Posisi layout dan object fisik tetap dipertahankan.
+      layoutItems.forEach(st=>{
+        if(st.type==='op'||st.type==='qc'){
+          delete st.processGroupId;
+          delete st.sourcePalletId;
+          delete st.sourceConveyorId;
+          delete st.sourceFlowMode;
+          delete st.outputPalletId;
+        }
+      });
+      // Render ulang tampilan dari data layout yang tersimpan, bukan dari posisi elemen simulasi.
+      if(typeof renderLayout==='function')renderLayout();
+      saveToStorage();
+      simLog('Simulasi di-reset. Posisi layout tetap, stok dan jenis palet kembali seperti sebelum START.');
+      simUpdatePanel();
+    }
 
     // INIT
+
+    // Menu burger untuk berpindah antara tampilan PE dan Layout.
+    function toggleViewMenu() {
+      const menu = document.getElementById('viewMenu');
+      if (menu) menu.classList.toggle('open');
+    }
+    function setMainView(view) {
+      if (view !== 'pe' && view !== 'layout') return;
+      document.body.setAttribute('data-active-view', view);
+      const menu = document.getElementById('viewMenu');
+      if (menu) menu.classList.remove('open');
+      document.getElementById('viewPeBtn')?.classList.toggle('active', view === 'pe');
+      document.getElementById('viewLayoutBtn')?.classList.toggle('active', view === 'layout');
+      if (view === 'layout') {
+        requestAnimationFrame(() => {
+          if (typeof syncLayoutStationPanelPosition === 'function') syncLayoutStationPanelPosition();
+          if (typeof renderLayout === 'function') renderLayout();
+        });
+      }
+    }
+    document.addEventListener('click', (event) => {
+      const switcher = document.getElementById('viewSwitcher');
+      const menu = document.getElementById('viewMenu');
+      if (switcher && menu && !switcher.contains(event.target)) menu.classList.remove('open');
+    });
+    document.body.setAttribute('data-active-view', 'pe');
+
     (function init() {
       spawnOffsetCounter = 0;
       try {
@@ -2588,6 +3186,16 @@
       const lbl = document.getElementById('snapLabel');
       if (btn) btn.classList.toggle('snap-active', snapEnabled);
       if (lbl) lbl.textContent = 'Snap: ' + (snapEnabled ? 'ON' : 'OFF');
+      normalizeStoredData();
+      const layoutScrollCanvas = document.getElementById('layoutCanvas');
+      if (layoutScrollCanvas && !layoutScrollCanvas.dataset.stationPanelScrollBound) {
+        layoutScrollCanvas.addEventListener('scroll', syncLayoutStationPanelPosition, { passive: true });
+        layoutScrollCanvas.dataset.stationPanelScrollBound = '1';
+      }
+      // Tangkap scroll halaman (termasuk horizontal) agar panel tetap di kanan layar.
+      window.addEventListener('scroll', syncLayoutStationPanelPosition, { passive: true, capture: true });
+      window.addEventListener('resize', syncLayoutStationPanelPosition);
+      syncLayoutStationPanelPosition();
       renderTable();
       renderLayout();
       renderAll();
