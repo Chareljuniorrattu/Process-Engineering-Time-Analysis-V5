@@ -2846,9 +2846,9 @@
     }
     function simDispatchStages() {
       // Setiap OP/QC mengambil produk dari antreannya sendiri.
-      // Tidak ada pemindahan otomatis dari OP3 ke OP4 di dalam group paralel.
+      // Antrean reguler diprioritaskan; jika kosong, ambil stok yang tertumpuk di meja/lantai.
       simStations.forEach(station=>{
-        if(!station.current && station.queue.length) simStartNextStation(station);
+        if(!station.current && (station.queue.length || station.bufferQueue.length)) simStartNextStation(station);
       });
     }
     function simCreateProduct(station, sourcePallet=null) {
@@ -3048,7 +3048,9 @@
         // Kunci kepemilikan: hanya OP/QC terdekat yang ditetapkan saat palet didaftarkan.
         // Jangan pernah membagi atau memindahkan sumber palet ke OP/QC lain saat runtime.
         if(!station || String(station.item.id)!==String(src.ownerStationId) || !simStations.includes(station)) return;
-        if(Number(pallet.stock||0)<=0 || station.current || station.queue.length) return;
+        // Jangan menambah produk baru dari palet selama masih ada produk buffer
+        // yang menunggu diproses oleh station pemiliknya.
+        if(Number(pallet.stock||0)<=0 || station.current || station.queue.length || station.bufferQueue.length) return;
         src.clock+=dt;
         const interval=Math.max(0.25, station.ct);
         if(src.clock>=interval){
@@ -3090,9 +3092,20 @@
           });
         }
         if(t>=1&&nextStage&&next){
-          p.stationIndex=nextStage.index;p.state='queued';p.element.classList.remove('in-process');
-          next.queue.push(p);
-          simLog(`${p.label} tiba di posisi ${next.data.stationType||'OP'} ${next.data.station||next.index+1}; ${next.current?'menunggu OP tersebut selesai':'diambil oleh OP tersebut'}.`);
+          p.stationIndex=nextStage.index;p.element.classList.remove('in-process');
+          // Jika OP/QC tujuan sedang bekerja atau sudah memiliki barang di antrean,
+          // letakkan produk secara visual di meja buffer miliknya; bila tidak ada meja,
+          // simStoreOverflow menaruhnya di lantai dekat OP. Produk tetap menjadi milik
+          // station tujuan dan baru diambil setelah antrean reguler kosong.
+          if(next.current || next.queue.length){
+            simStoreOverflow(next,p);
+            next.bufferQueue.push(p);
+            simLog(`${p.label} masuk antrean buffer ${next.data.stationType||'OP'} ${next.data.station||next.index+1}; menunggu giliran diproses.`);
+          } else {
+            p.state='queued';
+            next.queue.push(p);
+            simLog(`${p.label} tiba di posisi ${next.data.stationType||'OP'} ${next.data.station||next.index+1}; ${next.current?'menunggu OP tersebut selesai':'siap diambil oleh OP tersebut'}.`);
+          }
         }
       });
       simDispatchStages();
