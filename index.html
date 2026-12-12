@@ -1841,8 +1841,23 @@
 
     function getNearbyLayoutObjects(station, radius=300) {
       const c={x:(Number(station.x)||0)+(Number(station.width)||60)/2,y:(Number(station.y)||0)+(Number(station.height)||60)/2};
+      const stationReach=Math.max(Number(station.width)||60,Number(station.height)||60)/2;
       return layoutItems.filter(x=>String(x.id)!==String(station.id) && !x.inSpawnTray)
-        .map(x=>{const q={x:(Number(x.x)||0)+(Number(x.width)||60)/2,y:(Number(x.y)||0)+(Number(x.height)||60)/2};return {...x,_nearDistance:Math.round(Math.hypot(c.x-q.x,c.y-q.y))};})
+        .map(x=>{
+          let distance;
+          if(x.type==='conveyor'||x.type==='roller'){
+            // Ukur jarak OP/QC ke BADAN/JALUR conveyor, bukan ke titik tengahnya.
+            // Dengan begitu conveyor panjang tetap terdeteksi oleh semua OP yang
+            // berada di sepanjang belt, walaupun pusat belt jauh lebih dari 300 px.
+            const nearest=simNearestPointOnBelt(c,x);
+            const beltHalfThickness=Math.max(8,(Number(x.height)||20)/2);
+            distance=Math.max(0,simDistance(c,nearest)-beltHalfThickness-stationReach);
+          } else {
+            const q={x:(Number(x.x)||0)+(Number(x.width)||60)/2,y:(Number(x.y)||0)+(Number(x.height)||60)/2};
+            distance=simDistance(c,q);
+          }
+          return {...x,_nearDistance:Math.round(distance)};
+        })
         .filter(x=>x._nearDistance<=radius)
         .sort((a,b)=>a._nearDistance-b._nearDistance);
     }
